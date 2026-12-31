@@ -1,0 +1,26 @@
+# Settings for nut-ups-dashboard. Installed as /etc/ups-history/config.toml.
+# After a change run: sudo systemctl restart ups-collector ups-readings ups-page
+# Everything except "ups" is optional. Values after # are the defaults.
+
+ups = "ups"                       # name in /etc/nut/ups.conf
+
+# listen = "0.0.0.0"              # address of the page
+# port = 9000
+# timezone = "Europe/Paris"       # the default is the time zone of each visitor
+# server_name = "the UPS server"  # how the page names this machine, such as "the Pi"
+# mains_volts = [207, 230, 253]   # lowest normal, nominal, highest normal; for 120 V use [108, 120, 132]
+
+# When the machines below shut down. By default NUT clients wait until the UPS reports a low battery.
+# If yours shut down after a fixed time on battery, set it in seconds.
+# shutdown_delay = 60
+
+# kuma = "https://uptime.example.net/api/push/"
+
+# Machines that shut down through NUT, with every address they connect from.
+[machines]
+# "File server" = ["192.0.2.10"]
+# "the office Mac" = ["192.0.2.20", "192.0.2.21"]
+
+# More rows for the same list, shown as written.
+[others]
+# "Router, switch, Wi-Fi" = "Run until empty"

@@ -1,0 +1,42 @@
+# Part of nut-ups-dashboard. The installer replaces this file. Put changes in a drop-in.
+[Unit]
+Description=VictoriaMetrics for the UPS history
+StartLimitIntervalSec=300
+StartLimitBurst=4
+
+[Service]
+User=ups-database
+Environment=GOMEMLIMIT=150MiB
+ExecStart=/usr/local/lib/ups-victoria-metrics \
+    -httpListenAddr=127.0.0.1:8428 \
+    -httpAuth.username=ups \
+    -httpAuth.password=file://%d/password \
+    -deleteAuthKey=file://%d/delete-key \
+    -snapshotAuthKey=file://%d/delete-key \
+    -storageDataPath=/var/lib/ups-database \
+    -retentionPeriod=18 \
+    -inmemoryDataFlushInterval=5m \
+    -storage.minFreeDiskSpaceBytes=3GiB \
+    -memory.allowedBytes=64MiB \
+    -search.maxConcurrentRequests=2 \
+    -search.maxStalenessInterval=60s \
+    -search.latencyOffset=5s \
+    -loggerLevel=WARN
+LoadCredential=password:/etc/ups-history/password
+LoadCredential=delete-key:/etc/ups-history/delete-key
+StateDirectory=ups-database
+StateDirectoryMode=0700
+Restart=always
+RestartSec=10
+TimeoutStopSec=60
+CPUQuota=100%
+Nice=5
+OOMScoreAdjust=700
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+CapabilityBoundingSet=
+
+[Install]
+WantedBy=multi-user.target

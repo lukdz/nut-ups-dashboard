@@ -1,0 +1,12 @@
+#!/bin/sh
+# Called by upsmon or upssched on each UPS event. Appends it to a log that survives reboots.
+set -u
+# upssched passes one word. upsmon passes a sentence and the event name in NOTIFYTYPE.
+case ${1:-} in '' | *[!A-Za-z0-9_-]*) event=${NOTIFYTYPE:-UNKNOWN} ;; *) event=$1 ;; esac
+ups=$(sed -n "s/^ *ups *= *[\"']\([^\"']*\)[\"'].*/\1/p" /etc/ups-history/config.toml)
+# NUT can watch several UPSes. The page shows one.
+[ -z "${UPSNAME:-}" ] || [ -z "$ups" ] || [ "${UPSNAME%%@*}" = "$ups" ] || exit 0
+values=$(/usr/bin/upsc "$ups@127.0.0.1" 2>/dev/null | /usr/bin/awk -F': ' '
+  $1=="ups.status"||$1=="battery.charge"||$1=="battery.runtime"||$1=="input.voltage"||$1=="ups.load"{printf " %s=%s",$1,$2}')
+printf '%s %s%s\n' "$(date +%Y-%m-%dT%H:%M:%S%z)" "$event" "$values" >> /var/log/ups/events.log
+sync /var/log/ups/events.log # the power may go at any moment

@@ -1,0 +1,23 @@
+# Part of nut-ups-dashboard. The installer replaces this file.
+/var/log/ups/readings.log {
+  su nut nut
+  weekly
+  rotate 80
+  compress
+  missingok
+  notifempty
+  dateext
+  create 0640 nut nut
+  postrotate
+    systemctl kill --kill-whom=main -s HUP ups-readings.service
+  endscript
+}
+/var/log/ups/events.log {
+  su nut nut
+  size 1M
+  rotate 20
+  compress
+  missingok
+  notifempty
+  create 0640 nut nut
+}

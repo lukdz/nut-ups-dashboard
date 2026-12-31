@@ -1,0 +1,262 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>UPS</title>
+<link rel="icon" href="data:,">
+<style>
+:root{--bg:#f4f4f2;--card:#fff;--ink:#171716;--ink2:#5c5b57;--line:#e2e1dc;--track:#e6e5e0;--dash:#b9b7af;--series:#2a78d6;--band:#2a78d62e;--warn:#fab219;--bad:#c93030;--ok:#0b7a0b;--lost:#6b3fa0;color-scheme:light}
+@media(prefers-color-scheme:dark){:root{--bg:#121211;--card:#1d1d1b;--ink:#f6f5f1;--ink2:#b3b1a9;--line:#33332f;--track:#3a3a36;--dash:#5a5953;--series:#5598e7;--band:#5598e740;--ok:#4cc04c;color-scheme:dark}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.4 system-ui,-apple-system,sans-serif;font-variant-numeric:tabular-nums}
+main{max-width:1120px;margin:auto;padding:16px;display:grid;grid-template-columns:minmax(0,1fr);gap:12px}
+section{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:16px;min-width:0}
+[hidden]{display:none!important}
+h1{font-size:22px;margin:0;line-height:1.2;display:flex;align-items:center;gap:9px}
+h2{font-size:15px;margin:0 0 10px;font-weight:600;display:flex;justify-content:space-between;gap:12px}
+h2 span{font-weight:400;color:var(--ink2)}
+p{margin:0}.m{color:var(--ink2);font-size:14px}
+/* The UPS name and update time keep their places in every state. */
+.top{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 16px;align-items:center}
+#model{grid-row:2}#fresh{text-align:right}
+@media(max-width:599px){.top h1{grid-column:1/-1}#fresh{grid-row:2}}
+@media(max-width:359px){#fresh{grid-row:3;grid-column:1;text-align:left}}
+.k{white-space:nowrap}
+#banner{--on:#171716}
+#banner.battery{background:var(--warn);border-color:var(--warn)}
+#banner.low{background:var(--bad);border-color:var(--bad);--on:#fff}
+#banner.lost{background:var(--lost);border-color:var(--lost);--on:#fff}
+#banner:is(.battery,.low,.lost){color:var(--on);padding:20px 16px}
+#banner:is(.battery,.low,.lost) .m{color:inherit}#banner:is(.battery,.low,.lost) .note{border-color:currentColor}
+.big{font-size:clamp(44px,15.5vw,80px);font-weight:700;line-height:1.05;margin:10px 0 2px;letter-spacing:-.02em}
+.est{font-size:18px;font-weight:600}.gap2{margin-top:10px}
+.lead{font-size:clamp(28px,8vw,44px);font-weight:700;line-height:1.1;margin-top:12px}
+.facts{display:flex;gap:6px 22px;flex-wrap:wrap;margin-top:12px;font-weight:600}
+.todo{margin-top:14px;padding-top:12px;border-top:1px solid;font-size:18px;font-weight:600}
+#cuts ul{margin-top:14px}
+.note{margin-top:10px;padding-left:12px;border-left:4px solid var(--warn);font-weight:600}
+#tiles{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.v{font-size:32px;font-weight:650;line-height:1.15}.v small{font-size:17px;font-weight:500}
+.bar{height:8px;border-radius:4px;background:var(--track);margin:8px 0 6px;overflow:hidden}
+.bar i{display:block;height:100%;background:var(--series)}
+.gap{height:8px}
+.old{opacity:.6;filter:grayscale(1)}
+ul{list-style:none;margin:0;padding:0}
+li{display:flex;justify-content:space-between;gap:12px;padding:9px 0;border-top:1px solid var(--line)}
+li:first-child{border:0;padding-top:0}li:last-child{padding-bottom:0}
+li span:last-child{text-align:right;color:var(--ink2)}li .act{color:var(--ink)!important;font-weight:600}
+.days{display:grid;grid-template-columns:repeat(30,minmax(0,1fr));gap:3px;margin-bottom:6px}
+.days i{height:28px;border-radius:3px;border:1px dashed var(--dash)}
+.days .ok{background:var(--track);border:0}.days .cut{background:var(--warn);border:0}
+svg.c{display:block;width:100%;height:150px;touch-action:pan-y}svg.c text{fill:var(--ink2);font-size:12px}
+footer{padding:4px;font-size:14px}a{color:inherit}
+body[data-s=battery] #live{order:2}body[data-s=battery] #dev{order:1}body[data-s=battery] #tiles{order:3}body[data-s=battery] :is(#cuts,#range,.chart,footer){order:4}
+#range{display:flex;gap:4px 12px;align-items:center;flex-wrap:wrap;margin-top:4px}#range h2{margin:0;flex:1}#since{order:9;flex-basis:100%}
+#range button{font:inherit;min-width:48px;min-height:40px;color:var(--ink);background:var(--card);border:1px solid var(--line);border-radius:8px;cursor:pointer}
+#range button[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.bar .red{background:var(--bad)}
+@media(min-width:800px){
+main{grid-template-columns:repeat(2,minmax(0,1fr))}
+#banner,#tiles,#range,#mains,footer,body[data-s=battery] #cuts{grid-column:1/-1}
+#tiles{grid-template-columns:repeat(4,1fr)}
+#banner:is(.battery,.low,.lost){padding:24px}
+}
+@media(max-height:420px) and (orientation:landscape){.big{font-size:44px;margin-top:4px}.lead{font-size:26px;margin-top:6px}#banner:is(.battery,.low,.lost){padding:12px 16px}.facts,.todo{margin-top:8px}.todo{padding-top:8px;font-size:16px}}
+</style>
+</head>
+<body>
+<main>
+<section id="banner"><div class="top"><h1 role="status">Loading</h1></div><noscript>This page needs JavaScript.</noscript></section>
+<div id="tiles" hidden></div>
+<section id="dev" hidden><h2>Automatic shutdown</h2><ul></ul></section>
+<section id="live" hidden><h2>Battery charge, this power cut<span></span></h2><div class="plot"></div></section>
+<section id="cuts" hidden><h2>Power cuts, last 30 days</h2><div class="days"></div><p class="m" id="legend"></p><ul></ul></section>
+<div id="range" hidden><h2>History</h2><p class="m" id="since" hidden></p></div>
+<section class="chart" id="mains" hidden><h2>Mains voltage<span></span></h2><div class="plot"></div><p class="m">Shading runs from lowest to highest. Dashed lines mark the normal range.<span id="drop" hidden> Power cuts run off the bottom.</span></p></section>
+<section class="chart" id="charge" hidden><h2>Battery charge<span></span></h2><div class="plot"></div><p class="m">Lowest reading. The dashed line marks 20%.</p></section>
+<section class="chart" id="battery" hidden><h2>Battery voltage<span></span></h2><div class="plot"></div><p class="m">Lowest reading. It drops while running on battery.</p></section>
+<section class="chart" id="load" hidden><h2>Load<span></span></h2><div class="plot"></div><p class="m">Share of UPS capacity. Higher load shortens the battery time.</p></section>
+<section class="chart" id="runtime" hidden><h2>Battery time estimate<span></span></h2><div class="plot"></div><p class="m">A lasting fall at the same load can mean an ageing battery.</p></section>
+<footer class="m"><p id="stale" hidden></p></footer>
+</main>
+<script>
+'use strict';
+const $=s=>document.querySelector(s),SET=/*SETTINGS*/null;
+const TZ=(()=>{try{new Date().toLocaleString('en',{timeZone:SET.zone});return SET.zone||undefined}catch(e){}})(),[VLOW,VNORMAL,VHIGH]=SET.mains;
+let S=null,H=null,C=null,range='24h',got=0,failed=false,titled='';
+const fmt=(t,o)=>new Date(t*1000).toLocaleString('en-GB',{timeZone:TZ,...o});
+const second=t=>fmt(t,{hour:'2-digit',minute:'2-digit',second:'2-digit'});
+const clock=t=>fmt(t,{hour:'2-digit',minute:'2-digit'}),date=t=>fmt(t,{day:'numeric',month:'short'});
+const span=s=>s<60?Math.round(s)+' s':s<3600?Math.floor(s/60)+' min'+(s<600&&Math.floor(s%60)?' '+Math.floor(s%60)+' s':''):Math.floor(s/3600)+' h '+Math.floor(s%3600/60)+' min';
+const mins=r=>r==null?null:r<60?'<1':'~'+Math.floor(r/60);
+const val=v=>v==null?'?':Math.round(v);
+const icons={ok:'<circle cx="12" cy="12" r="11" fill="var(--ok)"/><path d="M7 12.5l3.5 3.5L17 9" fill="none" stroke="var(--card)" stroke-width="2.6"/>',warn:'<path d="M12 2 23 21H1z" fill="currentColor"/><path d="M12 9v5M12 16.5v2" stroke="var(--hole)" stroke-width="2.4"/>'};
+const icon=(k,hole)=>`<svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true" style="--hole:${hole||''};flex:none">${icons[k]}</svg>`;
+// Only touch the page when something changed, so screen readers and selections are not disturbed.
+function put(el,html){if(el._h!==html){el._h=html;el.innerHTML=html}}
+
+function draw(box,series,o){
+  const all=series.length?series:[[0,0]],W=box.clientWidth||320,HT=150,L=o.left||46,B=22,t0=all[0][0],t1=Math.max(all[all.length-1][0],t0+1);
+  const x=t=>L+(t-t0)/(t1-t0)*(W-L-2),y=v=>8+(o.hi-Math.min(o.hi,Math.max(o.lo,v)))/(o.hi-o.lo)*(HT-B-8),P=p=>x(p[0]).toFixed(1)+' '+y(p[1]).toFixed(1);
+  if(series.length<2){box.innerHTML='<p class="m">Not enough readings yet.</p>';return}
+  // A gap in the readings must stay a gap in the line.
+  const runs=s=>{const r=[];s.forEach((p,i)=>{if(!i||p[0]-s[i-1][0]>o.step*1.5)r.push([]);r[r.length-1].push(p)});return r};
+  let h='';
+  for(const [v,dash] of o.marks)h+=`<line x1="${L}" x2="${W}" y1="${y(v)}" y2="${y(v)}" stroke="var(--line)" ${dash?'stroke-dasharray="4 4" style="stroke:var(--ink2)" opacity=".6"':''}/><text x="${L-6}" y="${y(v)+4}" text-anchor="end">${v}${o.unit}</text>`;
+  if(o.low){const hi=new Map(o.high);for(const r of runs(o.low))h+=`<path fill="var(--band)" d="M${r.map(P).join('L')}L${r.slice().reverse().map(p=>P([p[0],hi.get(p[0])??p[1]])).join('L')}Z"/>`}
+  for(const r of runs(series))h+=r.length>1?`<path fill="none" stroke="var(--series)" stroke-width="2" stroke-linejoin="round" d="M${r.map(P).join('L')}"/>`:`<circle cx="${x(r[0][0])}" cy="${y(r[0][1])}" r="2" fill="var(--series)"/>`;
+  [0,.5,1].forEach((k,i)=>h+=`<text x="${L+k*(W-L-2)}" y="${HT-4}" text-anchor="${['start','middle','end'][i]}">${o.time(t0+k*(t1-t0))}</text>`);
+  box.innerHTML=`<svg class="c" viewBox="0 0 ${W} ${HT}" role="img" aria-label="${o.label}">${h}<line class="x" y1="8" y2="${HT-B}" stroke="var(--ink2)" visibility="hidden"/></svg>`;
+  const svg=box.firstChild,line=svg.querySelector('.x'),out=box.parentNode.querySelector('h2 span');
+  const off=()=>{line.setAttribute('visibility','hidden');out.textContent=''};
+  svg.onpointermove=svg.onpointerdown=e=>{const t=t0+(e.clientX-svg.getBoundingClientRect().left-L)/(W-L-2)*(t1-t0);let i=0;series.forEach((p,j)=>{if(Math.abs(p[0]-t)<Math.abs(series[i][0]-t))i=j});const p=series[i];line.setAttribute('x1',x(p[0]));line.setAttribute('x2',x(p[0]));line.setAttribute('visibility','visible');out.textContent=o.read(p)};
+  svg.onpointerleave=svg.onpointercancel=off;
+}
+
+const names=a=>(a=a.map(esc)).length<2?a.join(''):a.slice(0,-1).join(', ')+' and '+a[a.length-1];
+const cap=t=>t[0].toUpperCase()+t.slice(1),esc=t=>t.replace(/&/g,'&amp;').replace(/</g,'&lt;');
+const server=esc(SET.server);
+function advice(){
+  const pick=(...k)=>S.machines.filter(m=>k.includes(m[1])).map(m=>m[0]),many=(a,x,y)=>a.length>1?x:y;
+  const stuck=pick('stuck'),going=pick('waiting','stopping'),gone=pick('gone'),out=[];
+  if(stuck.length)out.push(`${cap(names(stuck))} ${many(stuck,'are','is')} still on. Shut ${many(stuck,'them','it')} down by hand now.`);
+  if(going.length)out.push(`${cap(names(going))} should shut down by ${many(going,'themselves','itself')}${S.timed||pick('stopping').length?'':' when the battery is low'}.`);
+  if(gone.length)out.push(`${cap(names(gone))} disconnected.`);
+  return out.join(' ');
+}
+const FRESH=10000;
+function view(){
+  // Old data is never shown as current, for example when a phone wakes up.
+  if(!S)return failed?'offline':'loading';
+  // The reading was already this old when it arrived.
+  if(Date.now()-got+(S.state==='lost'?0:S.age*1000)>FRESH+1000)return failed?'offline':'checking';
+  return S.state;
+}
+function banner(){
+  const el=$('#banner'),state=view(),f=S?S.flags:[],cut=S&&S.elapsed!=null;
+  let cls='',html,title;
+  const head=(i,t,live=1)=>`<div class="top"><h1 role="status">${i}<span>${t}</span></h1><span class="m" id="model"></span>${live?'<span class="m" id="fresh"></span>':''}</div>`;
+  // Keep each fact on one line so that a break never lands inside "<1 min left".
+  const facts=(...a)=>a.filter(Boolean).map((x,i,l)=>`<span class="k">${x}${i<l.length-1?',':''}</span>`).join(' ');
+  const over=f.includes('OVER')?'<p class="note">The UPS is overloaded. Unplug something.</p>':'';
+  if(state==='battery'){
+    const low=S.low,m=mins(S.runtime),todo=advice();cls=low?'low':'battery';
+    title=(m?m+' min left':'Power is out')+' - UPS';
+    html=head(icon('warn',low?'var(--bad)':'var(--warn)'),f.includes('LB')?'Power is out, battery almost empty':low?'Power is out, battery low':'Power is out')+`<div class="big">${m?m+' min left':'Time unknown'}</div><p class="est">UPS estimate. It can drop fast.</p><div class="facts"><span>Battery ${val(S.charge)}%</span><span>Load ${val(S.load)}%</span><span id="out"></span></div>${over}${todo?`<div class="todo">${todo}</div>`:''}`;
+  }else if(state==='mains'){
+    title='Mains on - UPS';
+    const notes=[];
+    if(S.restored_after!=null)notes.push(`Power came back after ${span(S.restored_after)}.`+(S.machines.some(m=>m[1]==='settling')?' Computers may still be shutting down.':'')+' Turn on any that stay off.');
+    if(f.includes('RB'))notes.push('The UPS says its battery needs replacing.');
+    if(S.low)notes.push('The battery is low. Another power cut now would leave very little time.');
+    else if(f.includes('CHRG')&&S.charge!=null&&S.charge<90)notes.push(`The battery is recharging (${val(S.charge)}%). Another power cut now would leave less time.`);
+    html=head(icon('ok'),'Mains power is on')+over+notes.map(n=>`<p class="note">${n}</p>`).join('');
+  }else if(state==='loading')return;
+  else if(state==='checking'){
+    title='Checking - UPS';html=head('','Checking the UPS',0)+'<p class="m">The readings below are old.</p>';
+  }else if(state==='problem'){
+    cls='lost';title='Problem - UPS';
+    const fsd=f.includes('FSD');
+    html=head(icon('warn','var(--lost)'),fsd?'Forced shutdown':'The UPS reports a problem')+`<p class="gap2">${fsd?'The UPS server told every connected computer to shut down.':f.includes('OFF')?'The UPS says its output is off.':'It is neither on mains nor on battery.'}</p>${over}<div class="todo">${fsd?'Turn the computers on again once mains power is steady.':`Check the UPS. It reports: ${f.map(x=>x.replace(/[^A-Z]/g,'')).join(' ')||'nothing'}.`}</div>`;
+  }else if(state==='offline'&&cut){
+    // The server and the network run from the same battery, so silence during a cut usually means it is empty.
+    cls='low';title='Connection lost - UPS';
+    const empty=S.low||S.runtime!=null&&S.runtime<120,m=mins(S.runtime),on=S.machines.filter(x=>['waiting','stopping','stuck'].includes(x[1])).map(x=>x[0]);
+    const after=on.length?`${cap(names(on))} ${on.length>1?'were':'was'} still on at the last reading. ${on.length>1?'They':'It'} may have lost power without shutting down. Check ${on.length>1?'them':'it'} when power is back.`:cap(server)+', router and Wi-Fi may have lost power too. This page reconnects by itself when they are back.';
+    html=head(icon('warn','var(--bad)'),'Connection lost',0)+`<div class="lead">${empty?'The battery has probably run out.':'Power was out at last contact.'}</div><p class="gap2">Last reading at ${second(S.last_good)}<br>${facts('Battery '+val(S.charge)+'%',m&&m.replace('<','&lt;')+' min left','power out for '+span(S.elapsed))}</p><div class="todo">${empty?after:advice()+' Check that this device is on your home Wi-Fi.'}</div>`;
+  }else{
+    cls='lost';title='No contact - UPS';
+    const t=S&&S.last_good,when=t?(date(t)===date(Date.now()/1000)?'':date(t)+', ')+second(t):'';
+    const last=t?`<br>Last reading at ${when}<br>${facts(f.includes('OB')?'On battery':f.includes('OL')?'On mains':'Status unknown',val(S.charge)+'% charged')}<br>The readings below are old.`:'';
+    const check=state==='offline'?`Check that ${server}, the switch and Wi-Fi have power.`:`Check the USB cable between the UPS and ${server}, then the NUT service on ${server}.`;
+    html=head(icon('warn','var(--lost)'),state==='offline'?'No contact with '+server:'No contact with the UPS',0)+`<p class="gap2">${cut?'<b>Power was out at last contact.</b> ':'This page cannot tell whether mains power is on. '}${last}</p><div class="todo">${cut?advice()+' ':''}${check}</div>`;
+  }
+  el.className=cls;put(el,html);if(titled!==title)document.title=titled=title;
+  const text=(id,t)=>{const e=$(id);if(e&&e.textContent!==t)e.textContent=t},since=(Date.now()-got)/1000;
+  if(S){text('#model',S.model||'UPS');text('#fresh',`Updated ${span((S.age||0)+since)} ago`);text('#out',`Out for ${S.start_known?'':'at least '}${span((S.elapsed||0)+since)}`)}
+  document.body.dataset.s=cut?'battery':'normal';
+  const old=['checking','offline','lost'].includes(state);
+  for(const s of ['#tiles','#dev','#live'])$(s).classList.toggle('old',old);
+}
+
+const words={ready:'Ready',absent:'Off or not connected',unknown:'Unknown',settling:'May still be shutting down',waiting:'About to shut down',stopping:'Should be shutting down',gone:'Disconnected',stuck:'Still on, shut down by hand'};
+function live(){
+  if(!S||S.state==='lost'&&S.last_good==null)return;
+  const tile=(h,v,u,bar,m,red)=>`<section><h2>${h}</h2><div class="v">${v}<small> ${u}</small></div>${bar==null?'<div class="gap"></div>':`<div class="bar"><i class="${red?'red':''}" style="width:${Math.max(0,Math.min(100,bar))}%"></i></div>`}<p class="m">${m}</p></section>`;
+  const v=S.mains,bat=S.elapsed!=null;
+  put($('#tiles'),tile('Battery charge',val(S.charge),'%',S.charge,(S.battery==null?'?':S.battery.toFixed(1))+' V'+(S.flags.includes('CHRG')?', charging':''),S.charge!=null&&S.charge<=20)
+    +tile('Battery time',mins(S.runtime)||'?','min',null,'UPS estimate')
+    +tile('Load',val(S.load),'%',S.load,'of UPS capacity')
+    +tile('Mains',val(v),'V',null,v==null?'':bat!==v<50?'Reading not updated yet':bat?'No mains power':v<VLOW?'Lower than normal':v>VHIGH?'Higher than normal':'Normal'));
+  $('#tiles').hidden=false;$('#dev').hidden=!S.machines.length&&!SET.others.length;
+  put($('#dev ul'),S.machines.map(([n,s])=>`<li><span>${esc(n.replace(/^the /,''))}</span><span class="${s==='stuck'?'act':''}">${s==='waiting'&&!S.timed?'On until the battery is low':words[s]}</span></li>`).join('')+SET.others.map(([n,s])=>`<li><span>${esc(n)}</span><span>${esc(s)}</span></li>`).join(''));
+  $('#live').hidden=!bat;
+  if(S.trace.length)draw($('#live .plot'),S.trace.filter(p=>p[1]!=null),{lo:0,hi:100,step:60,unit:'%',marks:[[0],[50],[100]],label:'Battery charge during this power cut',time:t=>fmt(t,{hour:'2-digit',minute:'2-digit',second:'2-digit'}),read:p=>`${fmt(p[0],{hour:'2-digit',minute:'2-digit',second:'2-digit'})}, ${p[1]}%`});
+}
+
+function past(){
+  if(!H)return;
+  $('#cuts').hidden=false;
+  if(H.cuts){
+    $('#cuts .days').innerHTML=H.days.map(([d,k])=>`<i class="${k}" title="${date(Date.parse(d+'T12:00Z')/1000)}: ${k==='cut'?'power cut':k==='ok'?'no power cut':'no recordings'}"></i>`).join('');
+    const some=k=>H.days.some(d=>d[1]===k),end=c=>c.state==='now'?'Now':c.state==='unknown'?'End not recorded':span(c.end-c.start)+(c.low==null?'':', fell to '+val(c.low)+'%');
+    $('#legend').textContent=(some('cut')?'Yellow days had a power cut. ':'')+(some('none')?'Dashed days have no recordings.':'');
+    put($('#cuts ul'),(H.cuts.map(c=>`<li><span>${date(c.start)}, ${clock(c.start)}</span><span>${end(c)}</span></li>`).join('')||'<li><span>No power cuts recorded.</span></li>')+(H.count>H.cuts.length?`<li><span>${H.count-H.cuts.length} earlier</span><span></span></li>`:''));
+  }else{$('#cuts .days').innerHTML='';$('#legend').textContent='';put($('#cuts ul'),`<li><span>${H.recording?'The power cut log is not available.':'Power cuts are not being recorded.'}</span></li>`)}
+}
+
+const DAY={'1h':0,'24h':0,'7d':1,'30d':1,'1y':1};
+function history(){
+  $('#range').hidden=!S;
+  for(const b of document.querySelectorAll('#range button'))b.setAttribute('aria-pressed',b.textContent===range);
+  const c=C&&C.range===range?C:null,stale=!C?'':C.age==null&&C.tries>4?'The charts are not available right now.':C.age>2400?`The charts are ${span(C.age)} old.`:'';
+  $('#stale').textContent=stale;$('#stale').hidden=!stale;
+  // Until the new range arrives, the old charts must not pass for it.
+  for(const e of document.querySelectorAll('.chart'))e.classList.toggle('old',!c||!c.charts);
+  if(!c||!c.charts){$('#since').hidden=true;return}
+  put($('#since'),c.since?`All readings so far, since ${date(c.since)}`:'');$('#since').hidden=!c.since;
+  const at=t=>range==='1y'?fmt(t,{day:'numeric',month:'short',year:'numeric'}):DAY[range]?date(t)+' '+clock(t):clock(t),time=DAY[range]?date:clock;
+  const one=(id,scale,round,o)=>{
+    const s=c.charts[id],by=k=>(s[k]||[]).map(p=>[p[0],p[1]/scale]),avg=by('avg'),low=by('min'),high=by('max'),lo=new Map(low),hi=new Map(high),r=v=>v==null?'?':v.toFixed(round);
+    $('#'+id).hidden=false;
+    const all=[...low,...high].map(p=>p[1]),e=o(Math.min(...all),Math.max(...all));
+    draw($(`#${id} .plot`),e.line==='min'?low:avg,{...e,...(e.band?{low,high}:{}),step:c.step,label:$(`#${id} h2`).firstChild.textContent+', last '+range,time,read:p=>`${at(p[0])}, ${r(e.line==='min'?lo.get(p[0]):p[1])}${e.unit}`+(e.band&&r(lo.get(p[0]))!==r(hi.get(p[0]))?` (${r(lo.get(p[0]))} to ${r(hi.get(p[0]))})`:'')});
+  };
+  one('mains',1,0,(a,b)=>{const at=k=>Math.round(VNORMAL*k);$('#drop').hidden=!(a<at(.78));return{lo:Math.max(at(.78),Math.min(at(.87),a)),hi:Math.min(at(1.22),Math.max(at(1.13),b)),band:1,unit:' V',marks:[[VLOW,1],[VNORMAL],[VHIGH,1]]}});
+  one('charge',1,0,()=>({lo:0,hi:100,line:'min',unit:'%',marks:[[0],[20,1],[50],[100]]}));
+  // The scale is for 12 V batteries, or a multiple of that in a larger UPS.
+  one('battery',1,1,(a,b)=>{const k=Math.max(1,Math.round(b/13.5)||1);return{lo:Math.min(10*k,a),hi:Math.max(14*k,b),line:'min',unit:' V',marks:[[10*k],[12*k],[14*k]]}});
+  one('load',1,0,(a,b)=>({lo:0,hi:Math.max(100,b),band:1,unit:'%',marks:[[0],[50],[100]]}));
+  one('runtime',60,1,(a,b)=>{const top=Math.max(15,Math.ceil((b||0)/15)*15);return{lo:0,hi:top,left:50,unit:' min',marks:[[0],[top/3],[top*2/3],[top]]}});
+}
+for(const k of Object.keys(DAY)){const b=document.createElement('button');b.textContent=k;b.onclick=()=>{range=k;history();charts()};$('#range').append(b)}
+
+async function get(path,ms){const r=await fetch(path,{cache:'no-store',signal:AbortSignal.timeout(ms)});if(!r.ok)throw Error(r.status);return r.json()}
+let turn=0,busy=0;
+async function tick(){
+  // Give up on a request that was frozen while the phone slept.
+  if(busy&&Date.now()-busy<6000)return;
+  const mine=++turn,sent=busy=Date.now();
+  try{
+    const s=await get('/api/status',4000);if(mine!==turn)return;
+    const changed=S&&(S.elapsed==null)!==(s.elapsed==null);
+    // Count age from when the request was sent, which can only overstate it.
+    S=s;got=sent;failed=false;live();$('#range').hidden=false;
+    // The event log and lowest charge settle a little after a power cut starts or ends.
+    if(changed)for(const wait of [0,10,80])setTimeout(()=>{load();charts()},wait*1000);
+  }catch(e){if(mine!==turn)return;failed=true}
+  busy=0;banner();
+}
+async function load(tries=0){clearTimeout(load.again);try{H=await get('/api/cuts',8000);if(H.age!=null||tries>2)past();if(H.age==null||H.age>90)load.again=setTimeout(load,tries<4?700:5000,tries+1)}catch(e){}}
+// The server reads the database in the background, so a new range arrives on a second request.
+async function charts(tries=0){
+  const wanted=range;clearTimeout(charts.again);
+  try{const c=await get('/api/charts/'+wanted,8000);if(wanted!==range)return;C={...c,range:wanted,tries};history();if((c.age==null||c.age>Math.min(1350,Math.max(90,c.step*1.5)))&&tries<20)charts.again=setTimeout(charts,tries<4?700:5000,tries+1)}catch(e){}
+}
+tick();load();charts();setInterval(tick,3000);setInterval(banner,1000);setInterval(()=>{load();charts()},60000);
+addEventListener('visibilitychange',()=>{if(!document.hidden){failed=false;busy=0;banner();tick();load();charts()}});
+let w=innerWidth;addEventListener('resize',()=>{if(innerWidth!==w){w=innerWidth;live();past();history()}});
+</script>
+</body>
+</html>

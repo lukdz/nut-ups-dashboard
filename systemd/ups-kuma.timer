@@ -1,0 +1,11 @@
+# Part of nut-ups-dashboard. The installer replaces this file. Put changes in a drop-in.
+[Unit]
+Description=Report UPS health every minute
+
+[Timer]
+OnBootSec=90s
+OnUnitActiveSec=60s
+AccuracySec=3s
+
+[Install]
+WantedBy=timers.target

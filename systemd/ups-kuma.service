@@ -1,0 +1,19 @@
+# Part of nut-ups-dashboard. The installer replaces this file. Put changes in a drop-in.
+[Unit]
+Description=Report UPS health to Uptime Kuma
+After=network-online.target
+
+[Service]
+Type=oneshot
+DynamicUser=yes
+# Group nut is only for the age of readings.log. The NUT passwords, driver socket and USB device stay hidden.
+SupplementaryGroups=nut
+InaccessiblePaths=/etc/nut /run/nut
+PrivateDevices=yes
+ExecStart=/usr/bin/python3 -I /usr/local/lib/ups-history.py check
+LoadCredential=password:/etc/ups-history/password
+LoadCredential=kuma:/etc/ups-history/kuma.json
+TimeoutStartSec=50
+NoNewPrivileges=yes
+ProtectHome=yes
+CapabilityBoundingSet=

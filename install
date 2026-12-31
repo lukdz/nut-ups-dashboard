@@ -1,0 +1,74 @@
+#!/bin/sh
+# Installs or updates nut-ups-dashboard on a Debian based NUT server. Safe to run again:
+# settings, passwords and readings stay, and NUT itself is never changed or restarted.
+#   sudo ./install
+set -eu
+umask 022
+stop() { echo "STOP: $*" >&2; exit 1; }
+cd "$(dirname "$0")"
+
+[ "$(id -u)" = 0 ] || stop "run this with sudo."
+[ -d /run/systemd/system ] || stop "systemd is needed."
+for tool in upsc upslog curl logrotate; do command -v "$tool" >/dev/null || stop "$tool is missing. Run: sudo apt install nut curl logrotate"; done
+/usr/bin/python3 -c 'import tomllib' 2>/dev/null || stop "Python 3.11 or newer is needed."
+getent group nut >/dev/null || stop "the group nut is missing. Is NUT installed?"
+
+# Never take over something that another program or person installed.
+for file in systemd/*.service systemd/*.timer; do
+  target=/etc/systemd/system/${file##*/}
+  [ ! -e "$target" ] || grep -q 'Part of nut-ups-dashboard' "$target" || stop "$target already exists and is not from nut-ups-dashboard. Nothing was changed."
+done
+if ! systemctl is-active --quiet ups-database && curl -s -o /dev/null -m 5 http://127.0.0.1:8428/; then
+  stop "another program already uses port 8428. Nothing was changed."
+fi
+
+# VictoriaMetrics, pinned to the checksums published with its release.
+version=1.158.0
+case $(uname -m) in
+  aarch64) arch=arm64
+    archive=e3ae7b253a1b949e3e37c8eec70b97e7d767e9a09974a83b28e2ec72381729aa
+    binary=b7351f0d95384ff09e1865777d18c25054578755c9caa83196583775c0f35bf9 ;;
+  x86_64) arch=amd64
+    archive=e79ed8a7f4c83d5ec11f14e701120ed79d6724a8d613b82c3bcc1505edb0c311
+    binary=5018ff8b29c76a9cb798ddee9d0e7f191679c2b41498973039252a10381e2737 ;;
+  *) stop "there is no pinned VictoriaMetrics for $(uname -m)." ;;
+esac
+program=/usr/local/lib/ups-victoria-metrics
+if ! echo "$binary  $program" | sha256sum -c --status 2>/dev/null; then
+  work=$(mktemp -d)
+  trap 'rm -rf "$work"' EXIT
+  echo "Downloading VictoriaMetrics $version"
+  curl -fsSL -o "$work/vm.tar.gz" "https://github.com/VictoriaMetrics/VictoriaMetrics/releases/download/v$version/victoria-metrics-linux-$arch-v$version.tar.gz"
+  echo "$archive  $work/vm.tar.gz" | sha256sum -c --quiet || stop "the download does not match its checksum."
+  tar -xzf "$work/vm.tar.gz" -C "$work"
+  install -m 755 "$work/victoria-metrics-prod" "$program"
+fi
+
+for user in ups-history ups-database; do
+  getent passwd "$user" >/dev/null || useradd --system --no-create-home --home-dir /nonexistent --shell /usr/sbin/nologin "$user"
+done
+install -d -m 755 /etc/ups-history
+install -d -m 750 -o nut -g nut /var/log/ups
+[ -e /etc/ups-history/config.toml ] || install -m 644 config.example.toml /etc/ups-history/config.toml
+for secret in password delete-key; do
+  [ -e "/etc/ups-history/$secret" ] || (umask 077; /usr/bin/python3 -c 'import secrets; print(secrets.token_urlsafe(24))' > "/etc/ups-history/$secret")
+done
+
+# The program checks every setting and names the wrong one.
+ups=$(/usr/bin/python3 -c 'import runpy; print(runpy.run_path("src/ups-history.py")["UPS"])') || stop "correct /etc/ups-history/config.toml and run this again."
+upsc "$ups@127.0.0.1" ups.status >/dev/null 2>&1 || stop "NUT does not answer for the UPS \"$ups\". List the names with: upsc -l
+Set the right one in /etc/ups-history/config.toml and run this again."
+
+install -m 644 src/ups-history.py src/ups-page.py src/ups-page.html /usr/local/lib/
+install -m 755 src/ups-event /usr/local/sbin/ups-event
+install -m 644 systemd/*.service systemd/*.timer /etc/systemd/system/
+install -m 644 systemd/ups-history.logrotate /etc/logrotate.d/ups-history
+systemctl daemon-reload
+services="ups-database ups-collector ups-readings ups-page"
+systemctl enable --quiet $services
+systemctl restart $services
+echo "Waiting for new readings, up to 90 seconds"
+CREDENTIALS_DIRECTORY=/etc/ups-history /usr/bin/python3 -I /usr/local/lib/ups-history.py verify ||
+  stop "the installation does not work yet. See: sudo journalctl -n 30 -u ups-database -u ups-collector -u ups-readings -u ups-page"
+echo "Installed. The page is on port $(/usr/bin/python3 -c 'import runpy; print(runpy.run_path("src/ups-history.py")["CONFIG"].get("port", 9000))') of this machine: $(hostname -I)"
+[ -e /var/log/ups/events.log ] || echo "Power cuts are not recorded yet. See \"Record power cuts\" in README.md."

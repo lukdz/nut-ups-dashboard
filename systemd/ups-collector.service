@@ -1,0 +1,21 @@
+# Part of nut-ups-dashboard. The installer replaces this file. Put changes in a drop-in.
+[Unit]
+Description=UPS history collector
+After=nut-server.service ups-database.service
+StartLimitIntervalSec=0
+
+[Service]
+User=ups-history
+ExecStart=/usr/bin/python3 -I /usr/local/lib/ups-history.py collect
+LoadCredential=password:/etc/ups-history/password
+Restart=always
+RestartSec=15
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+CapabilityBoundingSet=
+OOMScoreAdjust=400
+
+[Install]
+WantedBy=multi-user.target

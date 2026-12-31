@@ -1,0 +1,21 @@
+# Part of nut-ups-dashboard. The installer replaces this file. Put changes in a drop-in.
+[Unit]
+Description=Raw UPS readings log
+After=nut-server.service
+StartLimitIntervalSec=0
+
+[Service]
+User=nut
+Group=nut
+ExecStart=/usr/bin/python3 -I /usr/local/lib/ups-history.py log
+Restart=always
+RestartSec=15
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+ReadWritePaths=/var/log/ups /run/nut
+OOMScoreAdjust=300
+
+[Install]
+WantedBy=multi-user.target

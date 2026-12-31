@@ -1,0 +1,28 @@
+# Part of nut-ups-dashboard. The installer replaces this file. Put changes in a drop-in.
+[Unit]
+Description=UPS status page
+After=nut-server.service ups-database.service
+StartLimitIntervalSec=0
+
+[Service]
+User=ups-history
+# Group nut is only for reading events.log. The NUT passwords, driver socket and USB device stay hidden.
+SupplementaryGroups=nut
+InaccessiblePaths=/etc/nut /run/nut
+PrivateDevices=yes
+RestrictAddressFamilies=AF_INET AF_UNIX
+ExecStart=/usr/bin/python3 -I /usr/local/lib/ups-page.py
+LoadCredential=password:/etc/ups-history/password
+Restart=always
+RestartSec=5
+CPUQuota=75%
+TasksMax=40
+OOMScoreAdjust=600
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+CapabilityBoundingSet=
+
+[Install]
+WantedBy=multi-user.target
