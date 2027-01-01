@@ -9,6 +9,7 @@ States: mains, charging, battery, low, stuck, restored, lost, lostcut, off, forc
 """
 import datetime, http.server, importlib.util, json, math, os, socketserver, socket, sys, tempfile, threading, time, unittest, urllib.error, urllib.parse, urllib.request
 from pathlib import Path
+from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parent.parent
 FILES, MEDIA, MAC = '192.0.2.10', '192.0.2.11', '192.0.2.21'
@@ -273,7 +274,73 @@ class Tests(unittest.TestCase):
         self.assertEqual([e['state'] for e in self.chart('1h')['events']], ['now'])
         self.at(4)
         self.assertEqual([cut['state'] for cut in page.cut_history()['cuts']], ['ended'])
-        self.assertEqual([e['state'] for e in page.chart_history('1h')['events']], ['ended'])
+        pending = page.chart_history('1h')
+        event, = pending['events']
+        self.assertEqual((event['state'], event['estimated_end']), ('ended', True))
+        self.assertTrue(pending['charge_pending'])
+        self.assertFalse(any(isinstance(key, tuple) for key in self.database.wanted))
+        log((time.time() - 1, 'ONBATT'), (time.time(), 'ONLINE'))
+        confirmed, = self.chart('1h')['events']
+        self.assertNotIn('estimated_end', confirmed)
+        self.assertEqual(confirmed['low'], 58)
+
+    def test_silent_ups_cannot_confirm_an_ongoing_cut(self):
+        self.at(0)
+        log((self.wall - 5, 'ONBATT'))
+        self.at(2, status='OB')
+        with patch.object(time, 'monotonic', return_value=self.now + 3 + page.CONTACT_GRACE):
+            self.assertEqual(self.monitor.status()['state'], 'lost')
+            self.assertEqual(page.chart_history('1h')['events'][0]['state'], 'unknown')
+            self.assertEqual(page.cut_history()['cuts'][0]['state'], 'unknown')
+        self.at(20, status='OB')
+        self.assertEqual(page.chart_history('1h')['events'][0]['state'], 'now')
+
+    def test_new_recovery_does_not_close_an_unrelated_open_cut(self):
+        log((self.wall - 360, 'ONBATT'))
+        self.at(0)
+        self.at(2, status='OB')
+        self.at(4)
+        event, = page.chart_history('1h')['events']
+        self.assertEqual((event['state'], event['end']), ('unknown', None))
+
+    def test_clock_rollback_keeps_the_live_cut_in_the_list(self):
+        self.at(0)
+        self.at(2, status='OB')
+        with patch.object(time, 'time', return_value=self.wall - 120):
+            self.assertEqual(page.chart_history('1h')['events'][0]['state'], 'now')
+
+    def test_database_backoff_after_one_timeout(self):
+        for i in range(100):
+            self.database.get((i, i + 1), lambda data: 60)
+        self.database.wake.clear()
+        with patch.object(self.database, 'read', side_effect=TimeoutError) as read:
+            self.assertFalse(self.database.refresh())
+            self.assertEqual(read.call_count, 1)
+        self.assertTrue(self.database.wake.is_set())
+
+    def test_charge_reads_are_shared_and_yield_to_new_charts(self):
+        db = self.database
+        cuts = [(i, i + 1) for i in range(100)]
+        for key in cuts:
+            db.get(key, lambda data: 60)
+        seen = []
+
+        def read(name):
+            seen.append(name)
+            if len(seen) == 1:
+                # Another request arrives while the first lookup is in flight.
+                for key in cuts:
+                    db.get(key, lambda data: 60)
+                db.get('1h', lambda data: 60)
+            return {}
+
+        with patch.object(db, 'read', side_effect=read):
+            self.assertTrue(db.refresh())
+            self.assertEqual(seen[1], '1h')
+            self.assertLess(len(seen), len(cuts))
+            for _ in range(10):
+                db.refresh()
+        self.assertCountEqual(seen, cuts + ['1h'])
 
     def test_database_failure_keeps_power_cuts(self):
         log((self.wall - 50, 'ONBATT'), (self.wall - 25, 'ONLINE'))
@@ -328,6 +395,18 @@ class Tests(unittest.TestCase):
                                            'state': 'ended', 'from': 100, 'low': 58}])
         self.assertEqual(len(self.chart('24h')['events']), 2)
 
+    def test_stale_readings_do_not_stretch_the_selected_range(self):
+        chart = self.chart('1h')
+        end = chart['end']
+        log((end - 3500, 'ONBATT'), (end - 3450, 'ONLINE'), (end + 120, 'LOWBATT'))
+        for delay in (180, 43200):
+            with patch.object(time, 'time', return_value=end + delay):
+                current = page.chart_history('1h')
+            self.assertEqual((current['start'], current['end']), (end + delay - 3600, end + delay))
+            self.assertEqual(len(current['events']), int(delay == 180))
+            points = current['charts']['mains']['avg']
+            self.assertEqual(points, [p for p in chart['charts']['mains']['avg'] if p[0] >= current['start']])
+
     def test_chart_events_are_not_limited_to_eight_cuts_or_thirty_days(self):
         FakeDatabase.days = 400
         starts = [int(self.wall) - days * 86400 for days in (40, 10, 9, 8, 7, 6, 5, 4, 3, 2)]
@@ -361,6 +440,25 @@ class Tests(unittest.TestCase):
         ended, unknown = self.chart('1h')['events']
         self.assertEqual((ended['from'], ended['low']), (None, 58))
         self.assertEqual((unknown['state'], unknown['from'], unknown['low']), ('unknown', None, None))
+
+    def test_missing_charge_is_retried_without_invalidating_daily_summary(self):
+        page.cut_history()
+        self.assertTrue(self.database.refresh())
+        start = int(self.wall) - 600
+        log((start, 'ONBATT'), (start + 25, 'ONLINE'))
+        FakeDatabase.before = None
+        pending = page.cut_history()
+        self.assertIsNotNone(pending['age'])
+        self.assertTrue(pending['charge_pending'])
+        self.assertTrue(self.database.refresh())
+        self.assertIsNone(page.cut_history()['cuts'][0]['from'])
+        FakeDatabase.before = 77
+        with patch.object(time, 'monotonic', return_value=self.now + 310):
+            page.cut_history()
+            self.assertTrue(self.database.refresh())
+            ready = page.cut_history()
+        self.assertFalse(ready['charge_pending'])
+        self.assertEqual(ready['cuts'][0]['from'], 77)
 
     def test_chart_readings_survive_missing_event_log(self):
         self.assertEqual(self.chart('7d')['events'], [])

@@ -170,15 +170,20 @@ since the last good reading. The database is read in the background, so the firs
 request for `/api/cuts` or `/api/charts/…` can return `null` data. Ask again after a
 second.
 
-Chart `start` and `end` are Unix times in seconds. Each entry in `events` has a
-NUT `type`, `start` and `end`. For `ONBATT` and `COMMBAD`, the end is the logged
-return of power or contact. It is `null` for warnings and when no return was
-recorded. If the event log is unavailable, `events` is `null`.
+Chart `start` and `end` are Unix times in seconds. The selected window moves
+with the clock even if the database is unavailable. Each entry in `events`
+has a NUT `type`, `start` and `end`. For `ONBATT` and `COMMBAD`, the end is the
+logged return of power or contact. If the live reading sees mains return
+first, `estimated_end: true` marks the provisional time and the page shows
+`~` before the duration. Otherwise `end` is `null` for warnings and missing
+recoveries. An open cut is only marked `now` while the UPS is reporting
+battery power. If the event log is unavailable, `events` is `null`.
 
 Both endpoints report the starting charge (`from`) and lowest charge (`low`)
 for completed cuts. The lowest reading includes the minute after power returns
-because the UPS can be slow to update. Missing readings are `null`. The chart
-response sets `charge_pending` while it waits for the first lookup.
+because the UPS can be slow to update. Missing readings are `null`. Both
+responses set `charge_pending` while waiting for the first charge lookup.
+Their `age` refers to the cached charts or daily summary.
 
 On the machine itself there is more:
 

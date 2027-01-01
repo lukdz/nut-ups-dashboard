@@ -1,6 +1,6 @@
 #!/usr/bin/python3
 """UPS status page. Reads NUT, the event log and VictoriaMetrics. Never writes or sends commands."""
-import collections, datetime, importlib.util, json, math, os, socket, socketserver, sys, threading, time, urllib.parse
+import collections, datetime, importlib.util, json, math, os, socket, socketserver, sys, threading, time, urllib.error, urllib.parse
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
@@ -97,7 +97,7 @@ class Monitor:
         self.since = self.since_wall = self.critical = None
         self.start_known = False
         self.ready = set()
-        self.ended = self.ended_wall = self.length = None
+        self.ended = self.ended_wall = self.ended_start = self.length = None
         self.settling = set()
         self.trace = collections.deque(maxlen=1800)
 
@@ -148,7 +148,7 @@ class Monitor:
 
     def end_cut(self, now):
         self.length = now - self.since
-        self.ended, self.ended_wall = now, self.good_wall
+        self.ended, self.ended_wall, self.ended_start = now, self.good_wall, self.since_wall
         # Polling can see the cut later than the machines do.
         overdue = self.overdue(now)
         self.settling = set(self.ready) if overdue is not None and overdue + POLL >= 0 else set()
@@ -222,18 +222,21 @@ class Monitor:
             # ONLINE may reach the log before the next live poll.
             if self.since is not None and (not last or opened or last['end'] < int(self.good_wall)):
                 if not opened or last['start'] <= self.since_wall - 60:
-                    last = {'type': 'ONBATT', 'start': self.since_wall, 'end': None}
+                    last = {'type': 'ONBATT', 'start': int(self.since_wall), 'end': None}
                     events.append(last)
-                last['state'] = 'now'
-            elif opened and self.ended is not None and last['start'] <= self.ended_wall and time.monotonic() - self.ended < 60:
+                # Keep the start for recovery advice even if the UPS has gone silent.
+                if time.monotonic() - self.good <= CONTACT_GRACE:
+                    last['state'] = 'now'
+            elif (opened and self.ended is not None and time.monotonic() - self.ended < 60
+                  and self.ended_start - 60 < last['start'] <= self.ended_wall):
                 last['end'] = self.ended_wall
+                last['estimated_end'] = True
 
         result = []
         for event in events:
             if event['type'] == 'ONBATT':
                 event.setdefault('state', 'ended' if event['end'] is not None else 'unknown')
-            end = now if event.get('state') == 'now' else event['end'] or event['start']
-            if event['start'] <= now and end >= first:
+            if event.get('state') == 'now' or (event['start'] <= now and (event['end'] or event['start']) >= first):
                 result.append(event)
         return result
 
@@ -260,12 +263,12 @@ class Database:
 
     def get(self, name, max_age):
         """Return (data, age) and ask for a refresh if it is older than max_age(data) seconds."""
-        data, at = self.cache.get(name, (None, None))
-        age = None if at is None else time.monotonic() - at
-        if age is None or age > max_age(data):
-            with self.lock:
+        with self.lock:
+            data, at = self.cache.get(name, (None, None))
+            age = None if at is None else time.monotonic() - at
+            if name not in self.wanted and (age is None or age > max_age(data)):
                 self.wanted.add(name)
-            self.wake.set()
+                self.wake.set()
         return data, age
 
     def read(self, name):
@@ -287,15 +290,19 @@ class Database:
         # Cache by cut, independently of chart resolution and the selected range.
         start, end = name
         # The UPS can report its lowest charge shortly after mains returns.
-        points = query('ups_battery_charge_percent', int(start), int(end) + 60, max(15, int(end - start) // 1000)).get(None, [])
-        before = query('ups_battery_charge_percent', int(start), int(start), 15).get(None, [])
-        return {'from': before[0][1] if before else None, 'low': min((v for _, v in points), default=None), 'settled': now >= end + 90}
+        points = query('ups_battery_charge_percent', start, end + 60, max(15, (end - start) // 1000)).get(None, [])
+        before = query('ups_battery_charge_percent', start, start, 15).get(None, [])
+        # Recent readings can change. Older gaps can fill in after a database outage.
+        ttl = 15 if now < end + 90 else 86400 if before and points else 300
+        return {'from': before[0][1] if before else None, 'low': min((v for _, v in points), default=None), 'ttl': ttl}
 
     def add_charge(self, cut):
         """Return True while the first charge lookup is pending."""
         values = None
-        if cut['end'] is not None:
-            values, _ = self.get((cut['start'], cut['end']), lambda data: 86400 if data['settled'] else 15)
+        # Wait for ONLINE so a poll's approximate end cannot briefly show a
+        # different result or cause a second lookup when the log catches up.
+        if cut['end'] is not None and not cut.get('estimated_end'):
+            values, _ = self.get((int(cut['start']), int(cut['end'])), lambda data: data['ttl'])
         cut['from'] = values and values['from']
         cut['low'] = values and values['low']
         return cut['end'] is not None and values is None
@@ -311,17 +318,37 @@ class Database:
         return max(wanted, self.first or wanted)
 
     def refresh(self):
-        """Read everything that was asked for. Return False if something failed."""
-        with self.lock:
-            names, self.wanted = self.wanted, set()
+        """Refresh a batch. Leave each key pending during I/O so retries share the read."""
         good = True
-        # Serve plots before doing individual charge lookups for a long range.
-        for name in sorted(names, key=lambda key: isinstance(key, tuple)):
+        for _ in range(16):
+            with self.lock:
+                if not self.wanted:
+                    return good
+                # A newly selected range takes priority over remaining charge lookups.
+                name = next((k for k in (*RANGES, 'cuts') if k in self.wanted), None)
+                if name is None:
+                    name = next(iter(self.wanted))
             try:
-                self.cache[name] = self.read(name), time.monotonic()
+                data = self.read(name)
             except Exception as error:
                 print('Reading', name, 'failed:', type(error).__name__, error, flush=True)
                 good = False
+                with self.lock:
+                    self.wanted.remove(name)
+                if isinstance(error, urllib.error.HTTPError):
+                    error.close()
+                    if error.code < 500:
+                        continue
+                # Back off after one timeout instead of waiting once per cut.
+                if isinstance(error, OSError):
+                    break
+            else:
+                with self.lock:
+                    self.cache[name] = data, time.monotonic()
+                    self.wanted.remove(name)
+        with self.lock:
+            if self.wanted:
+                self.wake.set()
         return good
 
     def run(self):
@@ -334,7 +361,7 @@ class Database:
 
 def cut_history():
     data, age = database.get('cuts', lambda data: 60)
-    result = {'age': age, 'cuts': None, 'days': None, 'recording': True}
+    result = {'age': age, 'cuts': None, 'days': None, 'recording': True, 'charge_pending': False}
     try:
         cuts = [e for e in monitor.events(window(), time.time()) if e['type'] == 'ONBATT']
     except FileNotFoundError:
@@ -359,7 +386,7 @@ def cut_history():
     for cut in result['cuts']:
         del cut['type']
         if database.add_charge(cut):
-            result['age'] = None
+            result['charge_pending'] = True
     return result
 
 
@@ -368,10 +395,21 @@ def chart_history(name):
     data, age = database.get(name, lambda data: min(900, max(60, data['step'])) if any(data['charts'].values()) else 3)
     # Read the log even if the charts are cached, loading or unavailable.
     now = time.time()
+    first = int(now) - RANGES[name]
     result = {'age': age, 'events': None, 'recording': True, 'charge_pending': False}
     result.update(data or dict(step=None, since=None, start=None, end=None, charts=None))
+    if data:
+        # Move the plot and log together, even when only cached readings are available.
+        since = data['since']
+        if since is None or not first < since <= now:
+            since = None
+        result.update(start=since or first, end=int(now), since=since)
+        result['charts'] = {
+            key: {label: [p for p in points if result['start'] <= p[0] <= result['end']]
+                  for label, points in series.items()}
+            for key, series in data['charts'].items()}
     try:
-        result['events'] = monitor.events(int(now) - RANGES[name], now)
+        result['events'] = monitor.events(first, now)
     except FileNotFoundError:
         result['recording'] = False
     except OSError as error:

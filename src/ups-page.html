@@ -129,13 +129,14 @@ function eventSymbol(type){
 }
 function eventTime(e){
   const stamp=t=>date(t)+' '+second(t);
-  if(e.state==='now')return stamp(e.start)+' · Ongoing';
-  if(e.end!=null)return stamp(e.start)+' – '+(date(e.start)===date(e.end)?second:stamp)(e.end)+' · '+span(e.end-e.start);
+  if(e.state==='now')return stamp(e.start)+(view()==='battery'?' · Ongoing':' · End not confirmed');
+  if(e.end!=null)return stamp(e.start)+' – '+(date(e.start)===date(e.end)?second:stamp)(e.end)+' · '+duration(e);
   return stamp(e.start)+(isCut(e)||e.type==='COMMBAD'?' · End not recorded':'');
 }
+const duration=e=>(e.estimated_end?'~':'')+span(e.end-e.start);
 function chargeChange(e){
   if(e.low==null)return '';
-  const charge=e.from==null?'Lowest charge '+val(e.low)+'%':e.from===e.low?'Charge stayed at '+val(e.low)+'%':'Charge '+val(e.from)+'% → '+val(e.low)+'%';
+  const charge=e.from==null?'Lowest charge '+val(e.low)+'%':val(e.from)===val(e.low)?'Charge stayed at '+val(e.low)+'%':'Charge '+val(e.from)+'% → '+val(e.low)+'%';
   return `<span class="change">${charge}</span>`;
 }
 function eventList(c){
@@ -185,7 +186,7 @@ function draw(box,series,o){
     markers.push(marker);lastByRow.set(cy,marker);
   }
   markers.forEach(({e,cx,cy,pos},i)=>{
-    const label=isCut(e)&&o.mains&&cuts.length===1?'Power cut · '+date(e.start)+(e.end==null?'':' · '+span(e.end-e.start)):'';
+    const label=isCut(e)&&o.mains&&cuts.length===1?'Power cut · '+date(e.start)+(e.end==null?'':' · '+duration(e)):'';
     const width=label.length*6+30,left=Math.max(0,Math.min(W-width,pos-width/2));
     h+=`<g data-event="${i}" transform="translate(${label?left+12:cx} ${cy})">`;
     if(label)h+=`<rect x="-12" y="-11" width="${width}" height="22" rx="6" fill="var(--warn)"/><text class="cut-label" x="10" y="4">${label}</text>`;
@@ -272,6 +273,8 @@ function banner(){
   document.body.dataset.s=cut?'battery':'normal';
   const old=['checking','offline','lost'].includes(state);
   for(const s of ['#tiles','#dev','#live'])$(s).classList.toggle('old',old);
+  if(state!==banner.state&&C?.range===range&&C.events?.some(e=>e.state==='now'))eventList(C);
+  banner.state=state;
 }
 
 const words={ready:'Ready',absent:'Off or not connected',unknown:'Unknown',settling:'May still be shutting down',waiting:'About to shut down',stopping:'Should be shutting down',gone:'Disconnected',stuck:'Still on, shut down by hand'};
@@ -311,13 +314,12 @@ function history(){
   put($('#since'),c.since?`All readings so far, since ${date(c.since)}`:'');$('#since').hidden=!c.since;
   const at=t=>range==='1y'?fmt(t,{day:'numeric',month:'short',year:'numeric'}):DAY[range]?date(t)+' '+clock(t):clock(t),time=DAY[range]?date:clock;
   // The log may extend further back than the first stored reading.
-  const events=(c.events||[]).filter(e=>e.state==='now'||(e.end??e.start)>=c.start),cuts=events.filter(isCut);
-  const end=Math.max(c.end,...events.map(e=>e.end??e.start));
+  const events=(c.events||[]).filter(e=>e.start<=c.end&&(e.state==='now'||(e.end??e.start)>=c.start)),cuts=events.filter(isCut);
   const one=(id,scale,round,o)=>{
     const s=c.charts[id],by=k=>(s[k]||[]).map(p=>[p[0],p[1]/scale]),avg=by('avg'),low=by('min'),high=by('max'),lo=new Map(low),hi=new Map(high),r=v=>v==null?'?':v.toFixed(round);
     $('#'+id).hidden=false;
     const all=[...low,...high].map(p=>p[1]),e=o(Math.min(...all),Math.max(...all));
-    draw($(`#${id} .plot`),e.line==='min'?low:avg,{...e,...(e.band?{low,high}:{}),step:c.step,start:c.start,end,
+    draw($(`#${id} .plot`),e.line==='min'?low:avg,{...e,...(e.band?{low,high}:{}),step:c.step,start:c.start,end:c.end,
       mains:id==='mains',events:id==='mains'?events:cuts,
       label:$(`#${id} h2`).firstChild.textContent+', last '+range,time,read:p=>`${at(p[0])}, ${r(e.line==='min'?lo.get(p[0]):p[1])}${e.unit}`+(e.band&&r(lo.get(p[0]))!==r(hi.get(p[0]))?` (${r(lo.get(p[0]))} to ${r(hi.get(p[0]))})`:'')});
   };
@@ -349,7 +351,7 @@ async function tick(){
   const mine=++turn,sent=busy=Date.now();
   try{
     const s=await get('/api/status',4000);if(mine!==turn)return;
-    const changed=S&&(S.elapsed==null)!==(s.elapsed==null);
+    const changed=S&&S.state!==s.state&&(S.elapsed!=null||s.elapsed!=null);
     // Count age from when the request was sent, which can only overstate it.
     S=s;got=sent;failed=false;live();$('#range').hidden=false;
     // The event log and lowest charge settle a little after a power cut starts or ends.
