@@ -1,0 +1,29 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="760" height="152" viewBox="0 0 760 152">
+  <title>nut-ups-dashboard</title>
+  <style>
+    .name { fill: #182137 }
+    .nut { fill: #f49823 }
+    @media (prefers-color-scheme: dark) {
+      .name { fill: #f7f9ff }
+      .nut { fill: #ffad37 }
+      .rim { stroke: #fff7e4 }
+    }
+  </style>
+  <g transform="translate(-8 4) scale(2 2.25)" stroke-linecap="round" stroke-linejoin="round">
+    <path class="rim" fill="none" stroke-width="2.8"
+          d="M21 14V5a2.5 2.5 0 0 1 5 0v7h12V5a2.5 2.5 0 0 1 5 0v9
+             Q57 18 57 28Q57 31 54 32V42Q54 55 37 60Q32 65 27 60Q10 55 10 42V32Q7 31 7 28Q7 18 21 14Z"/>
+    <path stroke="#1b263b" stroke-width="5" d="M23.5 18V5M40.5 18V5"/>
+    <path fill="#ffb639" stroke="#1b263b" stroke-width="2.6"
+          d="M11 27H53V41Q53 53 36 58Q32 64 28 58Q11 53 11 41Z"/>
+    <path fill="#30c66d" d="M15 32H49V37H15Z"/>
+    <path fill="#ffdb44" d="M15 37H49V42L48 46H16L15 42Z"/>
+    <path fill="#fa672f" d="M16 46H48Q45 53 32 56Q19 53 16 46Z"/>
+    <path stroke="#1b263b" stroke-width="2" d="M15 37H49M16 46H48"/>
+    <path fill="#1b263b" d="M7 28C7 6 57 6 57 28Q57 32 53 31Q32 27 11 31Q7 32 7 28Z"/>
+    <path fill="none" stroke="#52617a" stroke-width="2.1" d="M14 24Q17 18 27 17"/>
+    <path fill="#fff" stroke="#182137" stroke-width="2" d="M36 31L23 43H30L28 54L41 39H34Z"/>
+  </g>
+  <text class="name" x="130" y="101" font-family="Inter, Helvetica Neue, Arial, sans-serif" font-weight="700"
+        font-size="68" letter-spacing="-1" textLength="621" lengthAdjust="spacingAndGlyphs"><tspan class="nut">nut</tspan>-ups-dashboard</text>
+</svg>

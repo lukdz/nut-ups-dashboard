@@ -60,6 +60,7 @@ upsc "$ups@127.0.0.1" ups.status >/dev/null 2>&1 || stop "NUT does not answer fo
 Set the right one in /etc/ups-history/config.toml and run this again."
 
 install -m 644 src/ups-history.py src/ups-page.py src/ups-page.html /usr/local/lib/
+install -m 644 favicon.svg /usr/local/lib/ups-page.svg
 install -m 755 src/ups-event /usr/local/sbin/ups-event
 install -m 644 systemd/*.service systemd/*.timer /etc/systemd/system/
 install -m 644 systemd/ups-history.logrotate /etc/logrotate.d/ups-history

@@ -5,6 +5,8 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
+# Project browsers look in the repository root. The installer uses a dashboard-specific name.
+FAVICON = HERE.parent / 'favicon.svg' if HERE.name == 'src' else HERE / 'ups-page.svg'
 spec = importlib.util.spec_from_file_location('ups_history', HERE / 'ups-history.py')
 ups = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(ups)
@@ -431,6 +433,8 @@ class Handler(BaseHTTPRequestHandler):
         path = self.path.split('?')[0]
         if path == '/':
             self.reply(200, PAGE, 'text/html; charset=utf-8')
+        elif path == '/favicon.svg' and FAVICON.is_file():
+            self.reply(200, FAVICON.read_bytes(), 'image/svg+xml')
         elif path == '/api/status':
             self.reply(200, json.dumps(monitor.status()).encode())
         elif path == '/api/cuts':
@@ -447,7 +451,7 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header('Cache-Control', 'no-store')
         self.send_header('X-Content-Type-Options', 'nosniff')
         self.send_header('Content-Security-Policy', "default-src 'none'; style-src 'unsafe-inline'; "
-                         "script-src 'unsafe-inline'; connect-src 'self'; img-src data:; frame-ancestors 'none'; base-uri 'none'")
+                         "script-src 'unsafe-inline'; connect-src 'self'; img-src 'self'; frame-ancestors 'none'; base-uri 'none'")
         self.end_headers()
         self.wfile.write(body)
 

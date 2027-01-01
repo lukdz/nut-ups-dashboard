@@ -568,8 +568,14 @@ class Tests(unittest.TestCase):
         port = server.server_address[1]
         base = f'http://127.0.0.1:{port}'
         with urllib.request.urlopen(base + '/?x=1') as answer:
-            self.assertIn(b'<title>UPS</title>', answer.read())
+            html = answer.read()
+            self.assertIn(b'<title>UPS</title>', html)
+            self.assertIn(b'href="/favicon.svg"', html)
             self.assertIn("default-src 'none'", answer.headers['Content-Security-Policy'])
+            self.assertIn("img-src 'self'", answer.headers['Content-Security-Policy'])
+        with urllib.request.urlopen(base + '/favicon.svg') as answer:
+            self.assertEqual(answer.headers.get_content_type(), 'image/svg+xml')
+            self.assertEqual(answer.read(), (ROOT / 'favicon.svg').read_bytes())
         for request, code in ((base + '/etc/passwd', 404), (base + '/../ups-page.py', 404), (base + '/api/charts/2h', 404), (urllib.request.Request(base, data=b'x'), 501)):
             with self.assertRaises(urllib.error.HTTPError) as caught:
                 urllib.request.urlopen(request)

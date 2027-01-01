@@ -1,4 +1,4 @@
-# nut-ups-dashboard
+# <img src="docs/logo.svg" width="510" alt="nut-ups-dashboard">
 
 [nut-ups-dashboard](https://github.com/lukdz/nut-ups-dashboard) is a small
 self-hosted web page, written in [Python](https://www.python.org/) and plain
@@ -138,7 +138,7 @@ computers were connected. To remove it:
    sudo systemctl disable --now ups-page ups-collector ups-readings ups-database ups-kuma.timer
    cd /etc/systemd/system
    sudo rm ups-page.service ups-collector.service ups-readings.service ups-database.service ups-kuma.service ups-kuma.timer
-   sudo rm /usr/local/lib/ups-page.py /usr/local/lib/ups-page.html /usr/local/lib/ups-history.py
+   sudo rm /usr/local/lib/ups-page.py /usr/local/lib/ups-page.html /usr/local/lib/ups-page.svg /usr/local/lib/ups-history.py
    sudo rm /usr/local/lib/ups-victoria-metrics /usr/local/sbin/ups-event /etc/logrotate.d/ups-history
    sudo systemctl daemon-reload
    ```
