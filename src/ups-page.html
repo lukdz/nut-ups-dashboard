@@ -11,7 +11,7 @@
 *{box-sizing:border-box}
 body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.4 system-ui,-apple-system,sans-serif;font-variant-numeric:tabular-nums}
 main{max-width:1120px;margin:auto;padding:16px;display:grid;grid-template-columns:minmax(0,1fr);gap:12px}
-section,#events{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:16px;min-width:0}
+section{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:16px;min-width:0}
 [hidden]{display:none!important}
 h1{font-size:22px;margin:0;line-height:1.2;display:flex;align-items:center;gap:9px}h1 span{align-self:baseline}
 h2{font-size:15px;margin:0 0 10px;font-weight:600;display:flex;justify-content:space-between;gap:12px}
@@ -43,22 +43,24 @@ p{margin:0}.m{color:var(--ink2);font-size:14px}
 .old{opacity:.6;filter:grayscale(1)}
 ul{list-style:none;margin:0;padding:0}
 li{display:grid;grid-template-columns:min(46%,12rem) minmax(0,1fr);gap:16px;padding:9px 0;border-top:1px solid var(--line);overflow-wrap:anywhere}
-#dev,#events{align-self:start}
+body[data-s=battery] #dev{align-self:start}
 li:first-child{border:0;padding-top:0}li:last-child{padding-bottom:0}
 li span:last-child{color:var(--ink2)}li .act{color:var(--ink)!important;font-weight:600}
 svg.c{display:block;width:100%;touch-action:pan-y}svg.c text{fill:var(--ink2);font-size:12px}
 svg.c .cut-label{fill:#241900;font-weight:650}
-#events{container-type:inline-size;font-size:14px}
-#events summary{cursor:pointer;font-size:15px;font-weight:600}
-#event-range{font-weight:400;color:var(--ink2)}
-#counts{float:right;display:flex;flex-wrap:wrap;gap:12px;max-width:100%}
+#events{container-type:inline-size;font-size:14px;display:flex;flex-direction:column}
+#events h2{justify-content:flex-start;flex-wrap:wrap;gap:4px}
+#counts{margin-left:auto;display:flex;flex-wrap:wrap;gap:12px}
+#counts span{color:var(--ink);font-weight:600}
 #counts span,#events li>span:first-child{display:flex;align-items:center;gap:5px}
-#events ul{margin-top:10px;max-height:28rem;overflow:auto;clear:both}
-#events li{grid-template-columns:10rem minmax(0,1fr);padding:6px 0;align-items:start}
+#events ul{max-height:28rem;overflow:auto;padding-right:8px}
+#events ul::-webkit-scrollbar{width:7px}
+#events ul::-webkit-scrollbar-track{background:var(--track);border-radius:4px}
+#events ul::-webkit-scrollbar-thumb{background:var(--ink2);border-radius:4px}
+#events li{grid-template-columns:9.25rem minmax(0,1fr);padding:6px 0;align-items:start}
 #events li:first-child{padding-top:0}#events li:last-child{padding-bottom:0}
 #events svg{flex:none}
 #events .change{display:block;color:var(--ink)}
-#event-note{margin-top:10px}
 @container (max-width:400px){
   #events li{display:block}#events li>span:last-child{display:block;padding-left:23px}
   #counts{gap:7px}
@@ -75,6 +77,8 @@ main{grid-template-columns:repeat(2,minmax(0,1fr))}
 #banner,#tiles,#range,#mains,footer,body[data-s=battery] #events,#dev[hidden]~:is(#events,#live){grid-column:1/-1}
 /* On mains, place events beside the machines. On battery, keep the live plot there. */
 #range{order:1}.chart,footer{order:2}
+/* Let the devices set the row height, with room for a few events even with one device. */
+body:not([data-s=battery]) #dev:not([hidden])~#events ul{height:0;flex-grow:1;min-height:7rem;max-height:none}
 #tiles{grid-template-columns:repeat(4,1fr)}
 .top{grid-template-columns:auto minmax(0,1fr) auto;align-items:baseline}#model{grid-row:auto}
 #banner:is(.battery,.low,.lost){padding:24px}
@@ -89,10 +93,10 @@ main{grid-template-columns:repeat(2,minmax(0,1fr))}
 <section id="dev" hidden><h2>Automatic shutdown</h2><ul></ul></section>
 <section id="live" hidden><h2>Battery charge, this power cut<span></span></h2><div class="plot"></div></section>
 <div id="range" hidden><h2>History</h2><p class="m" id="since" hidden></p></div>
-<details id="events" open hidden>
-  <summary>Events <span id="event-range"></span><span id="counts"></span></summary>
-  <p id="event-note" class="m" hidden></p><ul></ul>
-</details>
+<section id="events" hidden>
+  <h2>Events <span id="event-range"></span><span id="counts"></span></h2>
+  <p id="event-note" class="m" hidden></p><ul tabindex="0" aria-label="UPS events"></ul>
+</section>
 <section class="chart" id="mains" hidden><h2>Mains voltage<span></span></h2><div class="plot"></div><p class="m">Shading runs from lowest to highest. Dashed lines mark the normal range.<span id="drop" hidden> The lowest reading is below the scale.</span></p></section>
 <section class="chart" id="charge" hidden><h2>Battery charge<span></span></h2><div class="plot"></div><p class="m">Lowest reading. The dashed line marks 20%.</p></section>
 <section class="chart" id="battery" hidden><h2>Battery voltage<span></span></h2><div class="plot"></div><p class="m">Lowest reading. It drops while running on battery.</p></section>
@@ -329,6 +333,7 @@ for(const k of Object.keys(DAY)){
   b.textContent=k;
   b.setAttribute('aria-pressed',k===range);
   b.onclick=()=>{
+    if(k!==range)$('#events ul').scrollTop=0;
     range=k;
     try{localStorage.setItem(RANGE_KEY,k)}catch(e){}
     history();charts();

@@ -236,8 +236,9 @@ the history shows everything so far and says since when.
 An amber line and lightning bolt mark the start of each recorded power cut on
 all five charts. Shading shows its duration when it is wide enough to see.
 The mains chart also marks lost contact with a purple diamond and battery
-warnings or forced shutdowns with a red triangle. The Events panel opens
-expanded and follows the selected history range. It shows exact times and
+warnings or forced shutdowns with a red triangle. The Events panel follows the
+selected history range. On wide screens it matches the height of Automatic
+shutdown. Scroll inside the list for older events. It shows exact times and
 charge changes, including events too close together to show separately.
 It remains available when the database is down.
 Markers use the current NUT event log. A gap in readings alone says nothing
