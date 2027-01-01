@@ -67,10 +67,13 @@ svg.c .cut-label{fill:#241900;font-weight:650}
 }
 footer{padding:4px;font-size:14px}a{color:inherit}
 body[data-s=battery] #live{order:2}body[data-s=battery] #dev{order:1}body[data-s=battery] #tiles{order:3}body[data-s=battery] :is(#range,#events,.chart,footer){order:4}
-#range{display:flex;gap:4px 12px;align-items:center;flex-wrap:wrap;margin-top:4px}#range h2{margin:0;flex:1}#since{order:9;flex-basis:100%}
+#range{display:flex;gap:8px 12px;align-items:center;flex-wrap:wrap;margin-top:4px}
+#range header{display:flex;align-items:baseline;gap:4px 16px;flex-wrap:wrap}
+#range h2{margin:0}
+#periods{display:flex;gap:12px;flex:auto;justify-content:flex-end}
 #range button{font:inherit;min-width:48px;min-height:40px;color:var(--ink);background:var(--card);border:1px solid var(--line);border-radius:8px;cursor:pointer}
 #range button[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
-@media(max-width:369px){#range h2{flex-basis:100%}#range button{flex:1;min-width:42px}}
+@media(max-width:615px){#range button{flex:1;min-width:42px}}
 .bar .red{background:var(--bad)}
 @media(min-width:800px){
 main{grid-template-columns:repeat(2,minmax(0,1fr))}
@@ -92,7 +95,10 @@ body:not([data-s=battery]) #dev:not([hidden])~#events ul{height:0;flex-grow:1;mi
 <div id="tiles" hidden></div>
 <section id="dev" hidden><h2>Automatic shutdown</h2><ul></ul></section>
 <section id="live" hidden><h2>Battery charge, this power cut<span></span></h2><div class="plot"></div></section>
-<div id="range" hidden><h2>History</h2><p class="m" id="since" hidden></p></div>
+<div id="range" hidden>
+  <header><h2>History</h2><p class="m" id="since" hidden></p></header>
+  <div id="periods"></div>
+</div>
 <section id="events" hidden>
   <h2>Events <span id="event-range"></span><span id="counts"></span></h2>
   <p id="event-note" class="m" hidden></p><ul tabindex="0" aria-label="UPS events"></ul>
@@ -340,7 +346,7 @@ for(const k of Object.keys(DAY)){
     try{localStorage.setItem(RANGE_KEY,k)}catch(e){}
     history();charts();
   };
-  $('#range').append(b);
+  $('#periods').append(b);
 }
 
 async function get(path,ms){const r=await fetch(path,{cache:'no-store',signal:AbortSignal.timeout(ms)});if(!r.ok)throw Error(r.status);return r.json()}
