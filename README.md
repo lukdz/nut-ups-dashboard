@@ -18,7 +18,7 @@ that aims to stay readable in a panic and light enough for a
 
 **On a normal day**
 
-<img src="docs/mains.png" width="760" alt="The page on mains power with the last week selected. The event list below the mains chart shows a 25-second power cut and a drop in charge from 100% to 58%.">
+<img src="docs/mains.png" width="760" alt="The page on mains power with the last week selected. Beside Automatic shutdown, the event list shows a 25-second power cut and a drop in charge from 100% to 58%.">
 
 **In a power cut**
 
@@ -236,10 +236,10 @@ the history shows everything so far and says since when.
 An amber line and lightning bolt mark the start of each recorded power cut on
 all five charts. Shading shows its duration when it is wide enough to see.
 The mains chart also marks lost contact with a purple diamond and battery
-warnings or forced shutdowns with a red triangle. Expand the list below the
-chart for exact times and battery charge changes over the selected range.
-The list includes events too close together to show separately and remains
-available when the database is down.
+warnings or forced shutdowns with a red triangle. The Events panel opens
+expanded and follows the selected history range. It shows exact times and
+charge changes, including events too close together to show separately.
+It remains available when the database is down.
 Markers use the current NUT event log. A gap in readings alone says nothing
 about whether the power went out.
 
