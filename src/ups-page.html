@@ -49,7 +49,13 @@ li span:last-child{text-align:right;color:var(--ink2)}li .act{color:var(--ink)!i
 .days{display:grid;grid-template-columns:repeat(30,minmax(0,1fr));gap:3px;margin-bottom:6px}
 .days i{height:28px;border-radius:3px;border:1px dashed var(--dash)}
 .days .ok{background:var(--track);border:0}.days .cut{background:var(--warn);border:0}
-svg.c{display:block;width:100%;height:150px;touch-action:pan-y}svg.c text{fill:var(--ink2);font-size:12px}
+svg.c{display:block;width:100%;touch-action:pan-y}svg.c text{fill:var(--ink2);font-size:12px}
+svg.c .cut-label{fill:#241900;font-weight:650}
+#events{margin-top:12px;padding-top:10px;border-top:1px solid var(--line);font-size:14px}
+#events summary{cursor:pointer}#events summary span{display:inline-flex;align-items:center;gap:6px;margin-right:14px;vertical-align:middle;line-height:2}
+#events ul{margin-top:8px;max-height:14rem;overflow:auto}#events li span:first-child{display:flex;align-items:center;gap:6px}
+#events svg{flex:none}
+@media(max-width:599px){#events li{display:block}#events li span:last-child{display:block;text-align:left;padding-left:24px;color:var(--ink2)}}
 footer{padding:4px;font-size:14px}a{color:inherit}
 body[data-s=battery] #live{order:2}body[data-s=battery] #dev{order:1}body[data-s=battery] #tiles{order:3}body[data-s=battery] :is(#cuts,#range,.chart,footer){order:4}
 #range{display:flex;gap:4px 12px;align-items:center;flex-wrap:wrap;margin-top:4px}#range h2{margin:0;flex:1}#since{order:9;flex-basis:100%}
@@ -74,7 +80,7 @@ main{grid-template-columns:repeat(2,minmax(0,1fr))}
 <section id="live" hidden><h2>Battery charge, this power cut<span></span></h2><div class="plot"></div></section>
 <section id="cuts" hidden><h2>Power cuts, last 30 days</h2><div class="days"></div><p class="m" id="legend"></p><ul></ul></section>
 <div id="range" hidden><h2>History</h2><p class="m" id="since" hidden></p></div>
-<section class="chart" id="mains" hidden><h2>Mains voltage<span></span></h2><div class="plot"></div><p class="m">Shading runs from lowest to highest. Dashed lines mark the normal range.<span id="drop" hidden> Power cuts run off the bottom.</span></p></section>
+<section class="chart" id="mains" hidden><h2>Mains voltage<span></span></h2><div class="plot"></div><p class="m">Shading runs from lowest to highest. Dashed lines mark the normal range.<span id="drop" hidden> The lowest reading is below the scale.</span></p><details id="events" hidden><summary></summary><ul></ul></details></section>
 <section class="chart" id="charge" hidden><h2>Battery charge<span></span></h2><div class="plot"></div><p class="m">Lowest reading. The dashed line marks 20%.</p></section>
 <section class="chart" id="battery" hidden><h2>Battery voltage<span></span></h2><div class="plot"></div><p class="m">Lowest reading. It drops while running on battery.</p></section>
 <section class="chart" id="load" hidden><h2>Load<span></span></h2><div class="plot"></div><p class="m">Share of UPS capacity. Higher load shortens the battery time.</p></section>
@@ -97,21 +103,78 @@ const icon=k=>`<svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true
 // Only touch the page when something changed, so screen readers and selections are not disturbed.
 function put(el,html){if(el._h!==html){el._h=html;el.innerHTML=html}}
 
+const eventNames={ONBATT:'Power cut',COMMBAD:'Lost UPS contact',LOWBATT:'Low battery',REPLBATT:'Replace battery',FSD:'Forced shutdown'};
+const isCut=e=>e.type==='ONBATT';
+function eventSymbol(type){
+  if(type==='ONBATT')return '<circle r="9" fill="var(--warn)"/><path d="M1 -7L-5 1H-1L-2 7L5 -1H1Z" fill="#241900"/>';
+  if(type==='COMMBAD')return '<path d="M0 -7L7 0 0 7 -7 0Z" fill="#9162bf"/><path d="M-3 0H3" stroke="white" stroke-width="2"/>';
+  return '<path d="M0 -8L8 6H-8Z" fill="var(--bad)"/><path d="M0 -3V1M0 2V4" stroke="white" stroke-width="2"/>';
+}
+function eventTime(e){
+  const stamp=t=>date(t)+' '+second(t);
+  if(e.end!=null)return stamp(e.start)+' – '+(date(e.start)===date(e.end)?second:stamp)(e.end)+' · '+span(e.end-e.start);
+  return stamp(e.start)+(isCut(e)||e.type==='COMMBAD'?' · End not recorded':'');
+}
+function eventList(events){
+  $('#events').hidden=!events.length;
+  if(!events.length)return;
+  const symbol=type=>`<svg width="18" height="18" viewBox="-9 -9 18 18" aria-hidden="true">${eventSymbol(type)}</svg>`;
+  const summary=(type,one,many=one+'s')=>{
+    const n=events.filter(e=>e.type===type).length;
+    return n?`<span>${symbol(type)}${n} ${n===1?one:many}</span>`:'';
+  };
+  put($('#events summary'),summary('ONBATT','power cut')+summary('LOWBATT','low battery warning')+summary('REPLBATT','battery replacement warning')+summary('FSD','forced shutdown')+summary('COMMBAD','loss of contact','losses of contact'));
+  put($('#events ul'),events.slice().reverse().map(e=>`<li><span>${symbol(e.type)}${eventNames[e.type]}</span><span>${eventTime(e)}</span></li>`).join(''));
+}
+
 function draw(box,series,o){
-  const all=series.length?series:[[0,0]],W=box.clientWidth||320,HT=150,L=o.left||46,B=22,t0=all[0][0],t1=Math.max(all[all.length-1][0],t0+1);
-  const x=t=>L+(t-t0)/(t1-t0)*(W-L-2),y=v=>8+(o.hi-Math.min(o.hi,Math.max(o.lo,v)))/(o.hi-o.lo)*(HT-B-8),P=p=>x(p[0]).toFixed(1)+' '+y(p[1]).toFixed(1);
   if(series.length<2){box.innerHTML='<p class="m">Not enough readings yet.</p>';return}
+  const W=box.clientWidth||320,HT=150,L=o.left||46,B=22,t0=o.start??series[0][0],t1=Math.max(o.end??series[series.length-1][0],t0+1);
+  const events=o.events||[],cuts=events.filter(isCut),top=cuts.length?24:0;
+  const x=t=>L+(t-t0)/(t1-t0)*(W-L-2),y=v=>8+(o.hi-Math.min(o.hi,Math.max(o.lo,v)))/(o.hi-o.lo)*(HT-B-8),P=p=>x(p[0]).toFixed(1)+' '+y(p[1]).toFixed(1);
   // A gap in the readings must stay a gap in the line.
   const runs=s=>{const r=[];s.forEach((p,i)=>{if(!i||p[0]-s[i-1][0]>o.step*1.5)r.push([]);r[r.length-1].push(p)});return r};
   let h='';
   for(const [v,dash] of o.marks)h+=`<line x1="${L}" x2="${W}" y1="${y(v)}" y2="${y(v)}" stroke="var(--line)" ${dash?'stroke-dasharray="4 4" style="stroke:var(--ink2)" opacity=".6"':''}/><text x="${L-6}" y="${y(v)+4}" text-anchor="end">${v}${o.unit}</text>`;
+  // Keep the true time and duration. Even a sub-pixel cut gets a visible line and bolt.
+  for(const e of cuts){
+    const left=x(Math.max(t0,e.start)),right=x(Math.min(t1,e.end??e.start));
+    if(right>left)h+=`<rect x="${left}" y="0" width="${right-left}" height="${HT-B}" fill="var(--warn)" opacity=".22"/>`;
+    h+=`<line x1="${left}" x2="${left}" y1="-10" y2="${HT-B}" stroke="var(--warn)" stroke-width="2.5"/>`;
+  }
   if(o.low){const hi=new Map(o.high);for(const r of runs(o.low))h+=`<path fill="var(--band)" d="M${r.map(P).join('L')}L${r.slice().reverse().map(p=>P([p[0],hi.get(p[0])??p[1]])).join('L')}Z"/>`}
   for(const r of runs(series))h+=r.length>1?`<path fill="none" stroke="var(--series)" stroke-width="2" stroke-linejoin="round" d="M${r.map(P).join('L')}"/>`:`<circle cx="${x(r[0][0])}" cy="${y(r[0][1])}" r="2" fill="var(--series)"/>`;
   [0,.5,1].forEach((k,i)=>h+=`<text x="${L+k*(W-L-2)}" y="${HT-4}" text-anchor="${['start','middle','end'][i]}">${o.time(t0+k*(t1-t0))}</text>`);
-  box.innerHTML=`<svg class="c" viewBox="0 0 ${W} ${HT}" role="img" aria-label="${o.label}">${h}<line class="x" y1="8" y2="${HT-B}" stroke="var(--ink2)" visibility="hidden"/></svg>`;
+  // Nearby symbols share a marker. The list still gives every time.
+  const markers=[],lastByRow=new Map();
+  for(const e of events){
+    const cut=isCut(e),pos=x(Math.max(t0,e.start)),cx=Math.min(W-10,pos);
+    const cy=cut?-11:HT-B-(e.type==='COMMBAD'?8:25),last=lastByRow.get(cy);
+    if(last&&Math.abs(cx-last.cx)<18){last.count++;continue}
+    const marker={e,cx,cy,pos,count:1};
+    markers.push(marker);lastByRow.set(cy,marker);
+  }
+  markers.forEach(({e,cx,cy,pos},i)=>{
+    const label=isCut(e)&&o.mains&&cuts.length===1?'Power cut · '+date(e.start)+(e.end==null?'':' · '+span(e.end-e.start)):'';
+    const width=label.length*6+30,left=Math.max(0,Math.min(W-width,pos-width/2));
+    h+=`<g data-event="${i}" transform="translate(${label?left+12:cx} ${cy})">`;
+    if(label)h+=`<rect x="-12" y="-11" width="${width}" height="22" rx="6" fill="var(--warn)"/><text class="cut-label" x="10" y="4">${label}</text>`;
+    h+=eventSymbol(e.type)+'</g>';
+  });
+  box.innerHTML=`<svg class="c" height="${HT+top}" viewBox="0 ${-top} ${W} ${HT+top}" role="img" aria-label="${o.label}">${h}<line class="x" y1="8" y2="${HT-B}" stroke="var(--ink2)" visibility="hidden"/></svg>`;
   const svg=box.firstChild,line=svg.querySelector('.x'),out=box.parentNode.querySelector('h2 span');
   const off=()=>{line.setAttribute('visibility','hidden');out.textContent=''};
-  svg.onpointermove=svg.onpointerdown=e=>{const t=t0+(e.clientX-svg.getBoundingClientRect().left-L)/(W-L-2)*(t1-t0);let i=0;series.forEach((p,j)=>{if(Math.abs(p[0]-t)<Math.abs(series[i][0]-t))i=j});const p=series[i];line.setAttribute('x1',x(p[0]));line.setAttribute('x2',x(p[0]));line.setAttribute('visibility','visible');out.textContent=o.read(p)};
+  off();
+  svg.onpointermove=svg.onpointerdown=e=>{
+    const marker=e.target.closest('[data-event]');
+    if(marker){
+      const {e:event,count}=markers[marker.dataset.event];
+      off();out.textContent=count>1?count+' events · See list under mains voltage':eventNames[event.type]+' · '+eventTime(event);return;
+    }
+    const t=t0+(e.clientX-svg.getBoundingClientRect().left-L)/(W-L-2)*(t1-t0);
+    let i=0;series.forEach((p,j)=>{if(Math.abs(p[0]-t)<Math.abs(series[i][0]-t))i=j});
+    const p=series[i];line.setAttribute('x1',x(p[0]));line.setAttribute('x2',x(p[0]));line.setAttribute('visibility','visible');out.textContent=o.read(p);
+  };
   svg.onpointerleave=svg.onpointercancel=off;
 }
 
@@ -218,11 +281,15 @@ function history(){
   if(!c||!c.charts){$('#since').hidden=true;return}
   put($('#since'),c.since?`All readings so far, since ${date(c.since)}`:'');$('#since').hidden=!c.since;
   const at=t=>range==='1y'?fmt(t,{day:'numeric',month:'short',year:'numeric'}):DAY[range]?date(t)+' '+clock(t):clock(t),time=DAY[range]?date:clock;
+  const events=c.events||[],cuts=events.filter(isCut);
+  eventList(events);
   const one=(id,scale,round,o)=>{
     const s=c.charts[id],by=k=>(s[k]||[]).map(p=>[p[0],p[1]/scale]),avg=by('avg'),low=by('min'),high=by('max'),lo=new Map(low),hi=new Map(high),r=v=>v==null?'?':v.toFixed(round);
     $('#'+id).hidden=false;
     const all=[...low,...high].map(p=>p[1]),e=o(Math.min(...all),Math.max(...all));
-    draw($(`#${id} .plot`),e.line==='min'?low:avg,{...e,...(e.band?{low,high}:{}),step:c.step,label:$(`#${id} h2`).firstChild.textContent+', last '+range,time,read:p=>`${at(p[0])}, ${r(e.line==='min'?lo.get(p[0]):p[1])}${e.unit}`+(e.band&&r(lo.get(p[0]))!==r(hi.get(p[0]))?` (${r(lo.get(p[0]))} to ${r(hi.get(p[0]))})`:'')});
+    draw($(`#${id} .plot`),e.line==='min'?low:avg,{...e,...(e.band?{low,high}:{}),step:c.step,start:c.start,end:c.end,
+      mains:id==='mains',events:id==='mains'?events:cuts,
+      label:$(`#${id} h2`).firstChild.textContent+', last '+range,time,read:p=>`${at(p[0])}, ${r(e.line==='min'?lo.get(p[0]):p[1])}${e.unit}`+(e.band&&r(lo.get(p[0]))!==r(hi.get(p[0]))?` (${r(lo.get(p[0]))} to ${r(hi.get(p[0]))})`:'')});
   };
   one('mains',1,0,(a,b)=>{const at=k=>Math.round(VNORMAL*k);$('#drop').hidden=!(a<at(.78));return{lo:Math.max(at(.78),Math.min(at(.87),a)),hi:Math.min(at(1.22),Math.max(at(1.13),b)),band:1,unit:' V',marks:[[VLOW,1],[VNORMAL],[VHIGH,1]]}});
   one('charge',1,0,()=>({lo:0,hi:100,line:'min',unit:'%',marks:[[0],[20,1],[50],[100]]}));

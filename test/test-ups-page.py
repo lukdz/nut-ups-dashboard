@@ -294,6 +294,42 @@ class Tests(unittest.TestCase):
         self.assertTrue(self.database.refresh())
         return page.chart_history(name)
 
+    def test_chart_events_keep_exact_times_and_separate_recoveries(self):
+        start = int(self.wall) - 100
+        log((start, 'ONBATT'), (start + 1, 'COMMBAD'), (start + 2, 'LOWBATT'),
+            (start + 3, 'ONLINE'), (start + 6, 'COMMOK'), (start + 8, 'REPLBATT'),
+            (start + 10, 'FSD'), (start + 20, 'ONBATT'), (start + 30, 'unknown'))
+        chart = self.chart('30d')
+        self.assertGreater(chart['step'], 3)
+        self.assertEqual([(e['type'], e['start'], e['end']) for e in chart['events']], [
+            ('ONBATT', start, start + 3), ('COMMBAD', start + 1, start + 6),
+            ('LOWBATT', start + 2, None), ('REPLBATT', start + 8, None),
+            ('FSD', start + 10, None), ('ONBATT', start + 20, None)])
+
+    def test_chart_events_follow_the_plotted_window(self):
+        start = int(self.wall) - 3600
+        log((start - 90, 'ONBATT'), (start - 60, 'ONLINE'),
+            (start - 30, 'ONBATT'), (start + 30, 'ONLINE'), (self.wall + 60, 'REPLBATT'))
+        chart = self.chart('1h')
+        self.assertEqual(chart['end'] - chart['start'], 3600)
+        self.assertEqual(chart['events'], [{'type': 'ONBATT', 'start': start - 30, 'end': start + 30}])
+        self.assertEqual(len(self.chart('24h')['events']), 2)
+
+    def test_chart_events_are_not_limited_to_eight_cuts_or_thirty_days(self):
+        FakeDatabase.days = 400
+        starts = [int(self.wall) - days * 86400 for days in (40, 10, 9, 8, 7, 6, 5, 4, 3, 2)]
+        log(*(entry for t in starts for entry in ((t, 'ONBATT'), (t + 1, 'ONLINE'))))
+        self.assertEqual(len(page.cut_history()['cuts']), 8)
+        self.assertEqual([e['start'] for e in self.chart('1y')['events']], starts)
+        self.assertEqual([e['start'] for e in self.chart('30d')['events']], starts[1:])
+
+    def test_chart_readings_survive_missing_event_log(self):
+        self.assertEqual(self.chart('7d')['events'], [])
+        events.unlink()
+        chart = self.chart('1h')
+        self.assertIsNone(chart['events'])
+        self.assertTrue(chart['charts']['mains']['avg'])
+
     def test_ranges_longer_than_the_history_show_the_same_detail(self):
         week, month, year = (self.chart(name) for name in ('7d', '30d', '1y'))
         self.assertEqual((week['step'], month['step'], year['step']), (900, 900, 900))

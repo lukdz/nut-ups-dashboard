@@ -96,6 +96,7 @@ NOTIFYCMD /usr/local/sbin/ups-event
 NOTIFYFLAG ONLINE SYSLOG+EXEC
 NOTIFYFLAG ONBATT SYSLOG+EXEC
 NOTIFYFLAG LOWBATT SYSLOG+EXEC
+NOTIFYFLAG REPLBATT SYSLOG+EXEC
 NOTIFYFLAG COMMOK SYSLOG+EXEC
 NOTIFYFLAG COMMBAD SYSLOG+EXEC
 ```
@@ -155,7 +156,7 @@ These addresses return [JSON](https://www.json.org/) without a login:
 | --- | --- |
 | `/api/status` | Current state, charge, seconds left, load, voltages and each computer |
 | `/api/cuts` | Power cuts of the last 30 days, with the battery charge at the start (`from`) and the lowest (`low`) |
-| `/api/charts/24h` | Lowest, average and highest values. Also `1h`, `7d`, `30d` and `1y` |
+| `/api/charts/24h` | Lowest, average and highest values plus logged events. Also `1h`, `7d`, `30d` and `1y` |
 
 ```console
 $ curl -s http://192.0.2.5:9000/api/status
@@ -168,6 +169,11 @@ unusual status, such as a forced shutdown). `age` is the number of seconds
 since the last good reading. The database is read in the background, so the first
 request for `/api/cuts` or `/api/charts/…` can return `null` data. Ask again after a
 second.
+
+Chart `start` and `end` are Unix times in seconds. Each entry in `events` has a
+NUT `type`, `start` and `end`. For `ONBATT` and `COMMBAD`, the end is the logged
+return of power or contact. It is `null` for warnings and when no return was
+recorded. If the event log is unavailable, `events` is `null`.
 
 On the machine itself there is more:
 
@@ -218,6 +224,14 @@ UPS ── NUT ─┬─ ups-page ───────────── web pa
 
 Charts use the finest step that fits the readings that exist. A range longer than
 the history shows everything so far and says since when.
+
+An amber line and lightning bolt mark the start of each recorded power cut on
+all five charts. Shading shows its duration when it is wide enough to see.
+The mains chart also marks lost contact with a purple diamond and battery
+warnings or forced shutdowns with a red triangle. Expand the list below the
+chart for exact times, including events too close together to show separately.
+Markers use the current NUT event log. A gap in readings alone says nothing
+about whether the power went out.
 
 **Limits.** The battery time is the UPS's own estimate and can fall quickly. *Ready*
 means that a computer is connected to NUT, not that its shutdown was tested. The

@@ -58,20 +58,30 @@ def read_clients():
     raise RuntimeError('Connection closed early')
 
 
-def read_cuts():
-    """Return [start, end] pairs from the event log. The end is None if it was not recorded."""
-    cuts = []
+def read_events():
+    """Keep NUT timestamps, even when a whole cut falls between two readings."""
+    events, pending = [], {}
+    recovery = {'ONLINE': 'ONBATT', 'COMMOK': 'COMMBAD'}
     for line in EVENTS.read_text(errors='replace').splitlines():
         try:
             stamp, event = line.split()[:2]
             at = datetime.datetime.fromisoformat(stamp).timestamp()
         except ValueError:
             continue
-        if event == 'ONBATT':
-            cuts.append([at, None])
-        elif event == 'ONLINE' and cuts and cuts[-1][1] is None:
-            cuts[-1][1] = max(at, cuts[-1][0])
-    return cuts
+        if event in recovery:
+            previous = pending.pop(recovery[event], None)
+            if previous:
+                previous['end'] = max(at, previous['start'])
+        elif event in ('ONBATT', 'COMMBAD', 'LOWBATT', 'REPLBATT', 'FSD'):
+            entry = {'type': event, 'start': at, 'end': None}
+            events.append(entry)
+            if event in recovery.values():
+                pending[event] = entry
+    return events
+
+
+def read_cuts():
+    return [[e['start'], e['end']] for e in read_events() if e['type'] == 'ONBATT']
 
 
 class Monitor:
@@ -257,7 +267,14 @@ class Database:
                 ('mains', 'ups_input_voltage_volts'), ('charge', 'ups_battery_charge_percent'),
                 ('battery', 'ups_battery_voltage_volts'), ('load', 'ups_load_percent'),
                 ('runtime', 'ups_battery_runtime_seconds'))}
-            return {'step': step, 'first': self.first, 'charts': charts}
+            # The 30-day list only shows the last eight cuts. Charts need the
+            # whole selected window, including events that started before it.
+            try:
+                events = [e for e in read_events() if e['start'] <= now and (e['end'] or e['start']) >= start]
+            except OSError:
+                events = None
+            since = start if start > now - RANGES[name] else None
+            return {'step': step, 'since': since, 'start': start, 'end': now, 'charts': charts, 'events': events}
         first = int(window())
         recorded = {datetime.date.fromtimestamp(at).isoformat()
                     for at, _ in query('max_over_time(ups_connected[15m]) == 1', first + 900, now, 900).get(None, [])}
@@ -340,10 +357,8 @@ def chart_history(name):
     # A new installation has no readings yet. Look again soon.
     data, age = database.get(name, lambda data: min(900, max(60, data['step'])) if any(data['charts'].values()) else 3)
     if data is None:
-        return {'age': None, 'step': None, 'since': None, 'charts': None}
-    # Set only if the readings do not reach back as far as the range.
-    since = data['first'] if data['first'] and data['first'] > time.time() - RANGES[name] else None
-    return {'age': age, 'step': data['step'], 'since': since, 'charts': data['charts']}
+        return {'age': None, 'step': None, 'since': None, 'start': None, 'end': None, 'charts': None, 'events': None}
+    return {'age': age, **data}
 
 
 monitor, database = Monitor(), Database()
