@@ -12,7 +12,7 @@ down. It is for people who run a home or small office server with
 [Raspberry Pi OS](https://www.raspberrypi.com/software/). It is a hobby project
 that aims to stay readable in a panic and light enough for a
 [Raspberry Pi 3](https://en.wikipedia.org/wiki/Raspberry_Pi). First released on
-2026-12-31, current version 0.1.1 of 2027-01-01.
+2026-12-31, current version 0.1.2 of 2027-01-01.
 
 [Get started](#getting-started) · [Settings](#settings) · [Data for scripts](#read-the-data-with-a-script-or-an-agent) · [Design](#design) · [Participation](#participation)
 
@@ -22,7 +22,7 @@ that aims to stay readable in a panic and light enough for a
 
 **In a power cut**
 
-<img src="docs/power-cut.png" width="760" alt="The page during a power cut: about 9 minutes left, battery 93%, load 56%, out for 30 seconds, and two servers that should be shutting down">
+<img src="docs/power-cut.png" width="760" alt="The page during a power cut: about 9 minutes left, battery 93%, load 56%, out for 37 seconds, and two servers that should be shutting down">
 
 The pictures show simulated readings. The page also works [on a phone](docs/phone.png).
 

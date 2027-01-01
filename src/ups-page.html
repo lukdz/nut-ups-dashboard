@@ -13,7 +13,7 @@ body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.4 system-ui,-app
 main{max-width:1120px;margin:auto;padding:16px;display:grid;grid-template-columns:minmax(0,1fr);gap:12px}
 section{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:16px;min-width:0}
 [hidden]{display:none!important}
-h1{font-size:22px;margin:0;line-height:1.2;display:flex;align-items:center;gap:9px}
+h1{font-size:22px;margin:0;line-height:1.2;display:flex;align-items:center;gap:9px}h1 span{align-self:baseline}
 h2{font-size:15px;margin:0 0 10px;font-weight:600;display:flex;justify-content:space-between;gap:12px}
 h2 span{font-weight:400;color:var(--ink2)}
 p{margin:0}.m{color:var(--ink2);font-size:14px}
@@ -23,19 +23,19 @@ p{margin:0}.m{color:var(--ink2);font-size:14px}
 @media(max-width:599px){.top h1{grid-column:1/-1}#fresh{grid-row:2}}
 @media(max-width:359px){#fresh{grid-row:3;grid-column:1;text-align:left}}
 .k{white-space:nowrap}
-#banner{--on:#171716}
-#banner.battery{background:var(--warn);border-color:var(--warn)}
-#banner.low{background:var(--bad);border-color:var(--bad);--on:#fff}
-#banner.lost{background:var(--lost);border-color:var(--lost);--on:#fff}
+#banner{--on:#171716;--hole:#171716}
+#banner.battery{--hole:var(--warn);background:var(--warn);border-color:var(--warn)}
+#banner.low{--hole:var(--bad);background:var(--bad);border-color:var(--bad);--on:#fff}
+#banner.lost{--hole:var(--lost);background:var(--lost);border-color:var(--lost);--on:#fff}
 #banner:is(.battery,.low,.lost){color:var(--on);padding:20px 16px}
-#banner:is(.battery,.low,.lost) .m{color:inherit}#banner:is(.battery,.low,.lost) .note{border-color:currentColor}
+#banner:is(.battery,.low,.lost) .m{color:inherit}#banner:is(.battery,.low,.lost) .note svg{color:inherit}
 .big{font-size:clamp(44px,15.5vw,80px);font-weight:700;line-height:1.05;margin:10px 0 2px;letter-spacing:-.02em}
 .est{font-size:18px;font-weight:600}.gap2{margin-top:10px}
 .lead{font-size:clamp(28px,8vw,44px);font-weight:700;line-height:1.1;margin-top:12px}
 .facts{display:flex;gap:6px 22px;flex-wrap:wrap;margin-top:12px;font-weight:600}
 .todo{margin-top:14px;padding-top:12px;border-top:1px solid;font-size:18px;font-weight:600}
 #cuts ul{margin-top:14px}
-.note{margin-top:10px;padding-left:12px;border-left:4px solid var(--warn);font-weight:600}
+.note{margin-top:10px;display:flex;gap:9px;font-weight:600}.note svg{color:var(--warn)}
 #tiles{display:grid;grid-template-columns:1fr 1fr;gap:12px}
 .v{font-size:32px;font-weight:650;line-height:1.15}.v small{font-size:17px;font-weight:500}
 .bar{height:8px;border-radius:4px;background:var(--track);margin:8px 0 6px;overflow:hidden}
@@ -60,6 +60,7 @@ body[data-s=battery] #live{order:2}body[data-s=battery] #dev{order:1}body[data-s
 main{grid-template-columns:repeat(2,minmax(0,1fr))}
 #banner,#tiles,#range,#mains,footer,body[data-s=battery] #cuts{grid-column:1/-1}
 #tiles{grid-template-columns:repeat(4,1fr)}
+.top{grid-template-columns:auto minmax(0,1fr) auto;align-items:baseline}#model{grid-row:auto}
 #banner:is(.battery,.low,.lost){padding:24px}
 }
 @media(max-height:420px) and (orientation:landscape){.big{font-size:44px;margin-top:4px}.lead{font-size:26px;margin-top:6px}#banner:is(.battery,.low,.lost){padding:12px 16px}.facts,.todo{margin-top:8px}.todo{padding-top:8px;font-size:16px}}
@@ -92,7 +93,7 @@ const span=s=>s<60?Math.round(s)+' s':s<3600?Math.floor(s/60)+' min'+(s<600&&Mat
 const mins=r=>r==null?null:r<60?'<1':'~'+Math.floor(r/60);
 const val=v=>v==null?'?':Math.round(v);
 const icons={ok:'<circle cx="12" cy="12" r="11" fill="var(--ok)"/><path d="M7 12.5l3.5 3.5L17 9" fill="none" stroke="var(--card)" stroke-width="2.6"/>',warn:'<path d="M12 2 23 21H1z" fill="currentColor"/><path d="M12 9v5M12 16.5v2" stroke="var(--hole)" stroke-width="2.4"/>'};
-const icon=(k,hole)=>`<svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true" style="--hole:${hole||''};flex:none">${icons[k]}</svg>`;
+const icon=k=>`<svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true" style="flex:none">${icons[k]}</svg>`;
 // Only touch the page when something changed, so screen readers and selections are not disturbed.
 function put(el,html){if(el._h!==html){el._h=html;el.innerHTML=html}}
 
@@ -139,11 +140,11 @@ function banner(){
   const head=(i,t,live=1)=>`<div class="top"><h1 role="status">${i}<span>${t}</span></h1><span class="m" id="model"></span>${live?'<span class="m" id="fresh"></span>':''}</div>`;
   // Keep each fact on one line so that a break never lands inside "<1 min left".
   const facts=(...a)=>a.filter(Boolean).map((x,i,l)=>`<span class="k">${x}${i<l.length-1?',':''}</span>`).join(' ');
-  const over=f.includes('OVER')?'<p class="note">The UPS is overloaded. Unplug something.</p>':'';
+  const note=t=>`<p class="note">${icon('warn')}<span>${t}</span></p>`,over=f.includes('OVER')?note('The UPS is overloaded. Unplug something.'):'';
   if(state==='battery'){
     const low=S.low,m=mins(S.runtime),todo=advice();cls=low?'low':'battery';
     title=(m?m+' min left':'Power is out')+' - UPS';
-    html=head(icon('warn',low?'var(--bad)':'var(--warn)'),f.includes('LB')?'Power is out, battery almost empty':low?'Power is out, battery low':'Power is out')+`<div class="big">${m?m+' min left':'Time unknown'}</div><p class="est">UPS estimate. It can drop fast.</p><div class="facts"><span>Battery ${val(S.charge)}%</span><span>Load ${val(S.load)}%</span><span id="out"></span></div>${over}${todo?`<div class="todo">${todo}</div>`:''}`;
+    html=head(icon('warn'),f.includes('LB')?'Power is out, battery almost empty':low?'Power is out, battery low':'Power is out')+`<div class="big">${m?m+' min left':'Time unknown'}</div><p class="est">UPS estimate. It can drop fast.</p><div class="facts"><span>Battery ${val(S.charge)}%</span><span>Load ${val(S.load)}%</span><span id="out"></span></div>${over}${todo?`<div class="todo">${todo}</div>`:''}`;
   }else if(state==='mains'){
     title='Mains on - UPS';
     const notes=[];
@@ -151,26 +152,26 @@ function banner(){
     if(f.includes('RB'))notes.push('The UPS says its battery needs replacing.');
     if(S.low)notes.push('The battery is low. Another power cut now would leave very little time.');
     else if(f.includes('CHRG')&&S.charge!=null&&S.charge<90)notes.push(`The battery is recharging (${val(S.charge)}%). Another power cut now would leave less time.`);
-    html=head(icon('ok'),'Mains power is on')+over+notes.map(n=>`<p class="note">${n}</p>`).join('');
+    html=head(icon('ok'),'Mains power is on')+over+notes.map(note).join('');
   }else if(state==='loading')return;
   else if(state==='checking'){
     title='Checking - UPS';html=head('','Checking the UPS',0)+'<p class="m">The readings below are old.</p>';
   }else if(state==='problem'){
     cls='lost';title='Problem - UPS';
     const fsd=f.includes('FSD');
-    html=head(icon('warn','var(--lost)'),fsd?'Forced shutdown':'The UPS reports a problem')+`<p class="gap2">${fsd?'The UPS server told every connected computer to shut down.':f.includes('OFF')?'The UPS says its output is off.':'It is neither on mains nor on battery.'}</p>${over}<div class="todo">${fsd?'Turn the computers on again once mains power is steady.':`Check the UPS. It reports: ${f.map(x=>x.replace(/[^A-Z]/g,'')).join(' ')||'nothing'}.`}</div>`;
+    html=head(icon('warn'),fsd?'Forced shutdown':'The UPS reports a problem')+`<p class="gap2">${fsd?'The UPS server told every connected computer to shut down.':f.includes('OFF')?'The UPS says its output is off.':'It is neither on mains nor on battery.'}</p>${over}<div class="todo">${fsd?'Turn the computers on again once mains power is steady.':`Check the UPS. It reports: ${f.map(x=>x.replace(/[^A-Z]/g,'')).join(' ')||'nothing'}.`}</div>`;
   }else if(state==='offline'&&cut){
     // The server and the network run from the same battery, so silence during a cut usually means it is empty.
     cls='low';title='Connection lost - UPS';
     const empty=S.low||S.runtime!=null&&S.runtime<120,m=mins(S.runtime),on=S.machines.filter(x=>['waiting','stopping','stuck'].includes(x[1])).map(x=>x[0]);
     const after=on.length?`${cap(names(on))} ${on.length>1?'were':'was'} still on at the last reading. ${on.length>1?'They':'It'} may have lost power without shutting down. Check ${on.length>1?'them':'it'} when power is back.`:cap(server)+', router and Wi-Fi may have lost power too. This page reconnects by itself when they are back.';
-    html=head(icon('warn','var(--bad)'),'Connection lost',0)+`<div class="lead">${empty?'The battery has probably run out.':'Power was out at last contact.'}</div><p class="gap2">Last reading at ${second(S.last_good)}<br>${facts('Battery '+val(S.charge)+'%',m&&m.replace('<','&lt;')+' min left','power out for '+span(S.elapsed))}</p><div class="todo">${empty?after:advice()+' Check that this device is on your home Wi-Fi.'}</div>`;
+    html=head(icon('warn'),'Connection lost',0)+`<div class="lead">${empty?'The battery has probably run out.':'Power was out at last contact.'}</div><p class="gap2">Last reading at ${second(S.last_good)}<br>${facts('Battery '+val(S.charge)+'%',m&&m.replace('<','&lt;')+' min left','power out for '+span(S.elapsed))}</p><div class="todo">${empty?after:advice()+' Check that this device is on your home Wi-Fi.'}</div>`;
   }else{
     cls='lost';title='No contact - UPS';
     const t=S&&S.last_good,when=t?(date(t)===date(Date.now()/1000)?'':date(t)+', ')+second(t):'';
     const last=t?`<br>Last reading at ${when}<br>${facts(f.includes('OB')?'On battery':f.includes('OL')?'On mains':'Status unknown',val(S.charge)+'% charged')}<br>The readings below are old.`:'';
     const check=state==='offline'?`Check that ${server}, the switch and Wi-Fi have power.`:`Check the USB cable between the UPS and ${server}, then the NUT service on ${server}.`;
-    html=head(icon('warn','var(--lost)'),state==='offline'?'No contact with '+server:'No contact with the UPS',0)+`<p class="gap2">${cut?'<b>Power was out at last contact.</b> ':'This page cannot tell whether mains power is on. '}${last}</p><div class="todo">${cut?advice()+' ':''}${check}</div>`;
+    html=head(icon('warn'),state==='offline'?'No contact with '+server:'No contact with the UPS',0)+`<p class="gap2">${cut?'<b>Power was out at last contact.</b> ':'This page cannot tell whether mains power is on. '}${last}</p><div class="todo">${cut?advice()+' ':''}${check}</div>`;
   }
   el.className=cls;put(el,html);if(titled!==title)document.title=titled=title;
   const text=(id,t)=>{const e=$(id);if(e&&e.textContent!==t)e.textContent=t},since=(Date.now()-got)/1000;
