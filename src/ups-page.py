@@ -261,7 +261,7 @@ class Database:
         first = int(window())
         recorded = {datetime.date.fromtimestamp(at).isoformat()
                     for at, _ in query('max_over_time(ups_connected[15m]) == 1', first + 900, now, 900).get(None, [])}
-        lows = {}
+        charges = {}
         try:
             cuts = read_cuts()
         except OSError:
@@ -270,8 +270,10 @@ class Database:
             if end and start >= first:
                 # The UPS can report its lowest charge shortly after mains returns.
                 points = query('ups_battery_charge_percent', int(start), int(end) + 60, max(15, int(end - start) // 1000)).get(None, [])
-                lows[start] = min((value for _, value in points), default=None)
-        return {'recorded': recorded, 'lows': lows}
+                # One point at the start holds the last reading before the cut. The battery may not have been full.
+                before = query('ups_battery_charge_percent', int(start), int(start), 15).get(None, [])
+                charges[start] = before[0][1] if before else None, min((value for _, value in points), default=None)
+        return {'recorded': recorded, 'charges': charges}
 
     def start(self, wanted):
         """Start of a chart. Without older readings a longer range must not look coarser than a shorter one."""
@@ -327,8 +329,10 @@ def cut_history():
         kind = 'cut' if day in cut_days else 'ok' if data and day in data['recorded'] else 'none'
         result['days'].append([day, kind])
     result['count'] = len(cuts)
-    result['cuts'] = [{'start': start, 'end': end, 'state': state, 'low': data['lows'].get(start) if data else None}
-                      for start, end, state in cuts[:-9:-1]]
+    result['cuts'] = []
+    for start, end, state in cuts[:-9:-1]:
+        before, low = data and data['charges'].get(start) or (None, None)
+        result['cuts'].append({'start': start, 'end': end, 'state': state, 'from': before, 'low': low})
     return result
 
 

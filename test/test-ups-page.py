@@ -34,7 +34,7 @@ class FakeUps(socketserver.StreamRequestHandler):
 
 
 class FakeDatabase(http.server.BaseHTTPRequestHandler):
-    broken, days = False, 4
+    broken, days, before = False, 4, 100
 
     def do_GET(self):
         q = {k: v[0] for k, v in urllib.parse.parse_qs(self.path.split('?')[1]).items()}
@@ -59,7 +59,9 @@ class FakeDatabase(http.server.BaseHTTPRequestHandler):
             result = [{'metric': {'rollup': label}, 'values': [[at, str(values(at)[place])] for at in points]}
                       for place, label in enumerate(('min', 'avg', 'max'))]
         else:
-            result = [{'metric': {}, 'values': [[at, '58' if 'charge' in text else '1'] for at in points]}]
+            # Like the real database, one point at the start of a cut holds the last reading before it.
+            value = '1' if 'charge' not in text else str(self.before) if start == end else '58'
+            result = [{'metric': {}, 'values': [[at, value] for at in points]}] if value != 'None' else []
         self.answer(result if points else [])
 
     def answer(self, result):
@@ -121,7 +123,7 @@ class Tests(unittest.TestCase):
     def setUp(self):
         ups()
         log()
-        FakeDatabase.broken, FakeDatabase.days = False, 4
+        FakeDatabase.broken, FakeDatabase.days, FakeDatabase.before = False, 4, 100
         page.SHUTDOWN_DELAY = 5
         page.monitor, page.database = self.monitor, self.database = page.Monitor(), page.Database()
         self.now, self.wall = time.monotonic(), time.time()
@@ -241,7 +243,17 @@ class Tests(unittest.TestCase):
         result = page.cut_history()
         kinds = [kind for _, kind in result['days']]
         self.assertEqual((len(kinds), kinds.count('cut'), kinds[0], kinds[-1]), (30, 1, 'none', 'ok'))
-        self.assertEqual([(cut['state'], cut['low']) for cut in result['cuts']], [('ended', 58)])
+        self.assertEqual([(cut['state'], cut['from'], cut['low']) for cut in result['cuts']], [('ended', 100, 58)])
+
+    def test_cut_that_starts_without_a_full_battery(self):
+        start = self.wall - 2 * 86400
+        log((start, 'ONBATT'), (start + 25, 'ONLINE'))
+        for before in (71, None):
+            FakeDatabase.before = before
+            page.cut_history()
+            self.assertTrue(self.database.refresh())
+            self.assertEqual([(cut['from'], cut['low']) for cut in page.cut_history()['cuts']], [(before, 58)])
+            self.database.cache.clear()
 
     def test_cut_without_an_end_is_not_shown_as_running(self):
         log((self.wall - 3 * 86400, 'ONBATT'))
@@ -403,7 +415,7 @@ class Tests(unittest.TestCase):
 
 
 def demo(state):
-    past = time.time() - 2 * 86400
+    past = time.time() - 40000  # The same power cut as in the charts of FakeDatabase.
     log((past, 'ONBATT'), (past + 25, 'ONLINE'))
     two, monitor = [FILES, MEDIA], page.monitor
     ups(clients=two)

@@ -200,7 +200,7 @@ function past(){
   $('#cuts').hidden=false;
   if(H.cuts){
     $('#cuts .days').innerHTML=H.days.map(([d,k])=>`<i class="${k}" title="${date(Date.parse(d+'T12:00Z')/1000)}: ${k==='cut'?'power cut':k==='ok'?'no power cut':'no recordings'}"></i>`).join('');
-    const some=k=>H.days.some(d=>d[1]===k),end=c=>c.state==='now'?'Now':c.state==='unknown'?'End not recorded':span(c.end-c.start)+(c.low==null?'':', fell to '+val(c.low)+'%');
+    const some=k=>H.days.some(d=>d[1]===k),end=c=>c.state==='now'?'Now':c.state==='unknown'?'End not recorded':span(c.end-c.start)+(c.low==null?'':c.from==null?`, fell to ${val(c.low)}%`:c.from>c.low?`, ${val(c.from)}% → ${val(c.low)}%`:`, stayed at ${val(c.low)}%`);
     $('#legend').textContent=(some('cut')?'Yellow days had a power cut. ':'')+(some('none')?'Dashed days have no recordings.':'');
     put($('#cuts ul'),(H.cuts.map(c=>`<li><span>${date(c.start)}, ${clock(c.start)}</span><span>${end(c)}</span></li>`).join('')||'<li><span>No power cuts recorded.</span></li>')+(H.count>H.cuts.length?`<li><span>${H.count-H.cuts.length} earlier</span><span></span></li>`:''));
   }else{$('#cuts .days').innerHTML='';$('#legend').textContent='';put($('#cuts ul'),`<li><span>${H.recording?'The power cut log is not available.':'Power cuts are not being recorded.'}</span></li>`)}

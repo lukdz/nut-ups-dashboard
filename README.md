@@ -12,14 +12,19 @@ down. It is for people who run a home or small office server with
 [Raspberry Pi OS](https://www.raspberrypi.com/software/). It is a hobby project
 that aims to stay readable in a panic and light enough for a
 [Raspberry Pi 3](https://en.wikipedia.org/wiki/Raspberry_Pi). First released on
-2026-12-31, current version 0.1.0 of 2026-12-31.
+2026-12-31, current version 0.1.1 of 2027-01-01.
 
 [Get started](#getting-started) · [Settings](#settings) · [Data for scripts](#read-the-data-with-a-script-or-an-agent) · [Design](#design) · [Participation](#participation)
 
+**On a normal day**
+
+<img src="docs/mains.png" width="760" alt="The page on mains power: battery 100%, about 10 minutes of battery time, load 56%, mains 236 V, servers ready for automatic shutdown, one power cut in the last 30 days, and charts of the last week">
+
+**In a power cut**
+
 <img src="docs/power-cut.png" width="760" alt="The page during a power cut: about 9 minutes left, battery 93%, load 56%, out for 30 seconds, and two servers that should be shutting down">
 
-The pictures show simulated readings. More:
-[on mains power, with history](docs/mains.png) and [on a phone](docs/phone.png).
+The pictures show simulated readings. The page also works [on a phone](docs/phone.png).
 
 - **One page, no tabs.** In a power cut the time left, the battery and each
   computer's state move to the top. It turns yellow on battery and red at 20%.
@@ -149,7 +154,7 @@ These addresses return [JSON](https://www.json.org/) without a login:
 | Address | Content |
 | --- | --- |
 | `/api/status` | Current state, charge, seconds left, load, voltages and each computer |
-| `/api/cuts` | Power cuts of the last 30 days |
+| `/api/cuts` | Power cuts of the last 30 days, with the battery charge at the start (`from`) and the lowest (`low`) |
 | `/api/charts/24h` | Lowest, average and highest values. Also `1h`, `7d`, `30d` and `1y` |
 
 ```console
