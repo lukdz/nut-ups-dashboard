@@ -222,6 +222,9 @@ UPS ── NUT ─┬─ ups-page ───────────── web pa
   [systemd](https://systemd.io/), which starts them at boot. They give way to NUT when
   memory runs out. See [their files](systemd).
 
+History opens at 24h on the first visit. Your browser remembers the last range
+you select if it allows local storage.
+
 Charts use the finest step that fits the readings that exist. A range longer than
 the history shows everything so far and says since when.
 

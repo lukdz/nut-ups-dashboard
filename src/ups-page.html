@@ -91,7 +91,7 @@ main{grid-template-columns:repeat(2,minmax(0,1fr))}
 'use strict';
 const $=s=>document.querySelector(s),SET=/*SETTINGS*/null;
 const TZ=(()=>{try{new Date().toLocaleString('en',{timeZone:SET.zone});return SET.zone||undefined}catch(e){}})(),[VLOW,VNORMAL,VHIGH]=SET.mains;
-let S=null,H=null,C=null,range='24h',got=0,failed=false,titled='';
+let S=null,H=null,C=null,got=0,failed=false,titled='';
 const fmt=(t,o)=>new Date(t*1000).toLocaleString('en-GB',{timeZone:TZ,...o});
 const second=t=>fmt(t,{hour:'2-digit',minute:'2-digit',second:'2-digit'});
 const clock=t=>fmt(t,{hour:'2-digit',minute:'2-digit'}),date=t=>fmt(t,{day:'numeric',month:'short'});
@@ -271,6 +271,13 @@ function past(){
 }
 
 const DAY={'1h':0,'24h':0,'7d':1,'30d':1,'1y':1};
+const RANGE_KEY='ups.historyRange';
+let range='24h';
+// Storage can be blocked. Keep the range buttons working in that case.
+try{
+  const saved=localStorage.getItem(RANGE_KEY);
+  if(Object.hasOwn(DAY,saved))range=saved;
+}catch(e){}
 function history(){
   $('#range').hidden=!S;
   for(const b of document.querySelectorAll('#range button'))b.setAttribute('aria-pressed',b.textContent===range);
@@ -298,7 +305,17 @@ function history(){
   one('load',1,0,(a,b)=>({lo:0,hi:Math.max(100,b),band:1,unit:'%',marks:[[0],[50],[100]]}));
   one('runtime',60,1,(a,b)=>{const top=Math.max(15,Math.ceil((b||0)/15)*15);return{lo:0,hi:top,left:50,unit:' min',marks:[[0],[top/3],[top*2/3],[top]]}});
 }
-for(const k of Object.keys(DAY)){const b=document.createElement('button');b.textContent=k;b.onclick=()=>{range=k;history();charts()};$('#range').append(b)}
+for(const k of Object.keys(DAY)){
+  const b=document.createElement('button');
+  b.textContent=k;
+  b.setAttribute('aria-pressed',k===range);
+  b.onclick=()=>{
+    range=k;
+    try{localStorage.setItem(RANGE_KEY,k)}catch(e){}
+    history();charts();
+  };
+  $('#range').append(b);
+}
 
 async function get(path,ms){const r=await fetch(path,{cache:'no-store',signal:AbortSignal.timeout(ms)});if(!r.ok)throw Error(r.status);return r.json()}
 let turn=0,busy=0;
