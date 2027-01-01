@@ -18,7 +18,7 @@ that aims to stay readable in a panic and light enough for a
 
 **On a normal day**
 
-<img src="docs/mains.png" width="760" alt="The page on mains power: battery 100%, about 10 minutes of battery time, load 56%, mains 236 V, servers ready for automatic shutdown, one power cut in the last 30 days, and charts of the last week">
+<img src="docs/mains.png" width="760" alt="The page on mains power with the last week selected. The event list below the mains chart shows a 25-second power cut and a drop in charge from 100% to 58%.">
 
 **In a power cut**
 
@@ -155,7 +155,7 @@ These addresses return [JSON](https://www.json.org/) without a login:
 | Address | Content |
 | --- | --- |
 | `/api/status` | Current state, charge, seconds left, load, voltages and each computer |
-| `/api/cuts` | Power cuts of the last 30 days, with the battery charge at the start (`from`) and the lowest (`low`) |
+| `/api/cuts` | Daily summary and up to eight most recent power cuts in the last 30 calendar days |
 | `/api/charts/24h` | Lowest, average and highest values plus logged events. Also `1h`, `7d`, `30d` and `1y` |
 
 ```console
@@ -174,6 +174,11 @@ Chart `start` and `end` are Unix times in seconds. Each entry in `events` has a
 NUT `type`, `start` and `end`. For `ONBATT` and `COMMBAD`, the end is the logged
 return of power or contact. It is `null` for warnings and when no return was
 recorded. If the event log is unavailable, `events` is `null`.
+
+Both endpoints report the starting charge (`from`) and lowest charge (`low`)
+for completed cuts. The lowest reading includes the minute after power returns
+because the UPS can be slow to update. Missing readings are `null`. The chart
+response sets `charge_pending` while it waits for the first lookup.
 
 On the machine itself there is more:
 
@@ -203,7 +208,7 @@ a second: is the power out, how long is left, and do I need to do anything?
 UPS ── NUT ─┬─ ups-page ───────────── web page on port 9000
             ├─ ups-collector ── ups-database ── charts
             ├─ ups-readings ── readings.log (second copy)
-            └─ ups-event ───── events.log ──────── list of power cuts
+            └─ ups-event ───── events.log ──────── history events
 ```
 
 - [ups-page.py](src/ups-page.py) asks NUT every two seconds and serves
@@ -232,7 +237,9 @@ An amber line and lightning bolt mark the start of each recorded power cut on
 all five charts. Shading shows its duration when it is wide enough to see.
 The mains chart also marks lost contact with a purple diamond and battery
 warnings or forced shutdowns with a red triangle. Expand the list below the
-chart for exact times, including events too close together to show separately.
+chart for exact times and battery charge changes over the selected range.
+The list includes events too close together to show separately and remains
+available when the database is down.
 Markers use the current NUT event log. A gap in readings alone says nothing
 about whether the power went out.
 

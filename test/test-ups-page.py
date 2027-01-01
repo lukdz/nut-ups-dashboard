@@ -267,10 +267,13 @@ class Tests(unittest.TestCase):
     def test_history_agrees_with_live_status_before_the_log_catches_up(self):
         self.at(0)
         self.at(2, status='OB')
+        self.assertEqual([e['state'] for e in page.chart_history('1h')['events']], ['now'])
         log((time.time() - 1, 'ONBATT'))
         self.assertEqual([cut['state'] for cut in page.cut_history()['cuts']], ['now'])
+        self.assertEqual([e['state'] for e in self.chart('1h')['events']], ['now'])
         self.at(4)
         self.assertEqual([cut['state'] for cut in page.cut_history()['cuts']], ['ended'])
+        self.assertEqual([e['state'] for e in page.chart_history('1h')['events']], ['ended'])
 
     def test_database_failure_keeps_power_cuts(self):
         log((self.wall - 50, 'ONBATT'), (self.wall - 25, 'ONLINE'))
@@ -278,6 +281,15 @@ class Tests(unittest.TestCase):
         result = page.cut_history()
         self.assertFalse(self.database.refresh())
         self.assertEqual((len(result['cuts']), page.chart_history('24h')['charts']), (1, None))
+        event, = page.chart_history('24h')['events']
+        self.assertEqual((event['end'] - event['start'], event['from'], event['low']), (25, None, None))
+
+    def test_return_in_log_before_next_poll_does_not_duplicate_cut(self):
+        self.at(0)
+        self.at(2, status='OB')
+        now = self.monitor.good_wall
+        log((now - 5, 'ONBATT'), (now, 'ONLINE'))
+        self.assertEqual([e['state'] for e in page.chart_history('1h')['events']], ['ended'])
 
     def test_charts(self):
         for name in page.RANGES:
@@ -312,7 +324,8 @@ class Tests(unittest.TestCase):
             (start - 30, 'ONBATT'), (start + 30, 'ONLINE'), (self.wall + 60, 'REPLBATT'))
         chart = self.chart('1h')
         self.assertEqual(chart['end'] - chart['start'], 3600)
-        self.assertEqual(chart['events'], [{'type': 'ONBATT', 'start': start - 30, 'end': start + 30}])
+        self.assertEqual(chart['events'], [{'type': 'ONBATT', 'start': start - 30, 'end': start + 30,
+                                           'state': 'ended', 'from': 100, 'low': 58}])
         self.assertEqual(len(self.chart('24h')['events']), 2)
 
     def test_chart_events_are_not_limited_to_eight_cuts_or_thirty_days(self):
@@ -320,14 +333,41 @@ class Tests(unittest.TestCase):
         starts = [int(self.wall) - days * 86400 for days in (40, 10, 9, 8, 7, 6, 5, 4, 3, 2)]
         log(*(entry for t in starts for entry in ((t, 'ONBATT'), (t + 1, 'ONLINE'))))
         self.assertEqual(len(page.cut_history()['cuts']), 8)
-        self.assertEqual([e['start'] for e in self.chart('1y')['events']], starts)
+        year = self.chart('1y')
+        self.assertEqual([e['start'] for e in year['events']], starts)
+        self.assertEqual([(e['from'], e['low']) for e in year['events']], [(100, 58)] * len(starts))
         self.assertEqual([e['start'] for e in self.chart('30d')['events']], starts[1:])
+
+    def test_new_events_and_charge_do_not_wait_for_cached_charts(self):
+        self.assertEqual(self.chart('7d')['events'], [])
+        start = int(self.wall) - 300
+        log((start, 'ONBATT'), (start + 25, 'ONLINE'), (start + 30, 'REPLBATT'))
+        FakeDatabase.before = 73
+        pending = page.chart_history('7d')
+        self.assertTrue(pending['charge_pending'])
+        self.assertEqual(len(pending['events']), 2)
+        self.assertTrue(self.database.refresh())
+        ready = page.chart_history('7d')
+        self.assertFalse(ready['charge_pending'])
+        cut, warning = ready['events']
+        self.assertEqual((cut['from'], cut['low']), (73, 58))
+        self.assertNotIn('low', warning)
+        self.assertEqual(page.cut_history()['cuts'][0]['from'], 73)
+
+    def test_events_with_partial_or_missing_charge(self):
+        FakeDatabase.before = None
+        start = int(self.wall) - 300
+        log((start, 'ONBATT'), (start + 5, 'ONLINE'), (start + 10, 'ONBATT'))
+        ended, unknown = self.chart('1h')['events']
+        self.assertEqual((ended['from'], ended['low']), (None, 58))
+        self.assertEqual((unknown['state'], unknown['from'], unknown['low']), ('unknown', None, None))
 
     def test_chart_readings_survive_missing_event_log(self):
         self.assertEqual(self.chart('7d')['events'], [])
         events.unlink()
         chart = self.chart('1h')
         self.assertIsNone(chart['events'])
+        self.assertFalse(chart['recording'])
         self.assertTrue(chart['charts']['mains']['avg'])
 
     def test_ranges_longer_than_the_history_show_the_same_detail(self):

@@ -213,19 +213,29 @@ class Monitor:
                 'trace': trace[::-step][::-1] if self.since is not None else [],
             }
 
-    def cuts(self):
-        """Event log entries as [start, end, state], corrected with what is happening now."""
-        cuts = [[start, end, 'ended' if end else 'unknown'] for start, end in read_cuts()]
+    def events(self, first, now):
+        """Keep the live cut visible while the event log catches up."""
+        events = read_events()
+        last = next((e for e in reversed(events) if e['type'] == 'ONBATT'), None)
         with self.lock:
-            last_open = cuts and cuts[-1][1] is None
-            if self.since is not None:
-                if last_open and cuts[-1][0] > self.since_wall - 60:
-                    cuts[-1][2] = 'now'
-                else:
-                    cuts.append([self.since_wall, None, 'now'])
-            elif last_open and self.ended is not None and cuts[-1][0] <= self.ended_wall and time.monotonic() - self.ended < 60:
-                cuts[-1][1:] = [self.ended_wall, 'ended']
-        return cuts
+            opened = last and last['end'] is None
+            # ONLINE may reach the log before the next live poll.
+            if self.since is not None and (not last or opened or last['end'] < int(self.good_wall)):
+                if not opened or last['start'] <= self.since_wall - 60:
+                    last = {'type': 'ONBATT', 'start': self.since_wall, 'end': None}
+                    events.append(last)
+                last['state'] = 'now'
+            elif opened and self.ended is not None and last['start'] <= self.ended_wall and time.monotonic() - self.ended < 60:
+                last['end'] = self.ended_wall
+
+        result = []
+        for event in events:
+            if event['type'] == 'ONBATT':
+                event.setdefault('state', 'ended' if event['end'] is not None else 'unknown')
+            end = now if event.get('state') == 'now' else event['end'] or event['start']
+            if event['start'] <= now and end >= first:
+                result.append(event)
+        return result
 
 
 def query(expression, start, end, step):
@@ -237,7 +247,7 @@ def query(expression, start, end, step):
 
 
 def window():
-    """Start of the 30 days shown."""
+    """Start of the 30 calendar days returned by /api/cuts."""
     return datetime.datetime.combine(datetime.date.today() - datetime.timedelta(29), datetime.time()).timestamp()
 
 
@@ -267,30 +277,28 @@ class Database:
                 ('mains', 'ups_input_voltage_volts'), ('charge', 'ups_battery_charge_percent'),
                 ('battery', 'ups_battery_voltage_volts'), ('load', 'ups_load_percent'),
                 ('runtime', 'ups_battery_runtime_seconds'))}
-            # The 30-day list only shows the last eight cuts. Charts need the
-            # whole selected window, including events that started before it.
-            try:
-                events = [e for e in read_events() if e['start'] <= now and (e['end'] or e['start']) >= start]
-            except OSError:
-                events = None
             since = start if start > now - RANGES[name] else None
-            return {'step': step, 'since': since, 'start': start, 'end': now, 'charts': charts, 'events': events}
-        first = int(window())
-        recorded = {datetime.date.fromtimestamp(at).isoformat()
+            return {'step': step, 'since': since, 'start': start, 'end': now, 'charts': charts}
+        if name == 'cuts':
+            first = int(window())
+            return {datetime.date.fromtimestamp(at).isoformat()
                     for at, _ in query('max_over_time(ups_connected[15m]) == 1', first + 900, now, 900).get(None, [])}
-        charges = {}
-        try:
-            cuts = read_cuts()
-        except OSError:
-            cuts = []  # The page says so itself.
-        for start, end in cuts:
-            if end and start >= first:
-                # The UPS can report its lowest charge shortly after mains returns.
-                points = query('ups_battery_charge_percent', int(start), int(end) + 60, max(15, int(end - start) // 1000)).get(None, [])
-                # One point at the start holds the last reading before the cut. The battery may not have been full.
-                before = query('ups_battery_charge_percent', int(start), int(start), 15).get(None, [])
-                charges[start] = before[0][1] if before else None, min((value for _, value in points), default=None)
-        return {'recorded': recorded, 'charges': charges}
+
+        # Cache by cut, independently of chart resolution and the selected range.
+        start, end = name
+        # The UPS can report its lowest charge shortly after mains returns.
+        points = query('ups_battery_charge_percent', int(start), int(end) + 60, max(15, int(end - start) // 1000)).get(None, [])
+        before = query('ups_battery_charge_percent', int(start), int(start), 15).get(None, [])
+        return {'from': before[0][1] if before else None, 'low': min((v for _, v in points), default=None), 'settled': now >= end + 90}
+
+    def add_charge(self, cut):
+        """Return True while the first charge lookup is pending."""
+        values = None
+        if cut['end'] is not None:
+            values, _ = self.get((cut['start'], cut['end']), lambda data: 86400 if data['settled'] else 15)
+        cut['from'] = values and values['from']
+        cut['low'] = values and values['low']
+        return cut['end'] is not None and values is None
 
     def start(self, wanted):
         """Start of a chart. Without older readings a longer range must not look coarser than a shorter one."""
@@ -307,7 +315,8 @@ class Database:
         with self.lock:
             names, self.wanted = self.wanted, set()
         good = True
-        for name in names:
+        # Serve plots before doing individual charge lookups for a long range.
+        for name in sorted(names, key=lambda key: isinstance(key, tuple)):
             try:
                 self.cache[name] = self.read(name), time.monotonic()
             except Exception as error:
@@ -327,38 +336,50 @@ def cut_history():
     data, age = database.get('cuts', lambda data: 60)
     result = {'age': age, 'cuts': None, 'days': None, 'recording': True}
     try:
-        cuts = [cut for cut in monitor.cuts() if (time.time() if cut[2] == 'now' else cut[1] or cut[0]) >= window()]
+        cuts = [e for e in monitor.events(window(), time.time()) if e['type'] == 'ONBATT']
     except FileNotFoundError:
         return {**result, 'recording': False}
     except OSError as error:
         print('Reading the event log failed:', error, flush=True)
         return result
     cut_days = set()
-    for start, end, state in cuts:
-        at = datetime.date.fromtimestamp(start)
-        last = datetime.date.fromtimestamp(end or (time.time() if state == 'now' else start))
+    for cut in cuts:
+        at = datetime.date.fromtimestamp(cut['start'])
+        last = datetime.date.fromtimestamp(cut['end'] or (time.time() if cut['state'] == 'now' else cut['start']))
         while at <= last:
             cut_days.add(at.isoformat())
             at += datetime.timedelta(1)
     result['days'] = []
     for back in range(29, -1, -1):
         day = (datetime.date.today() - datetime.timedelta(back)).isoformat()
-        kind = 'cut' if day in cut_days else 'ok' if data and day in data['recorded'] else 'none'
+        kind = 'cut' if day in cut_days else 'ok' if data and day in data else 'none'
         result['days'].append([day, kind])
     result['count'] = len(cuts)
-    result['cuts'] = []
-    for start, end, state in cuts[:-9:-1]:
-        before, low = data and data['charges'].get(start) or (None, None)
-        result['cuts'].append({'start': start, 'end': end, 'state': state, 'from': before, 'low': low})
+    result['cuts'] = cuts[:-9:-1]
+    for cut in result['cuts']:
+        del cut['type']
+        if database.add_charge(cut):
+            result['age'] = None
     return result
 
 
 def chart_history(name):
     # A new installation has no readings yet. Look again soon.
     data, age = database.get(name, lambda data: min(900, max(60, data['step'])) if any(data['charts'].values()) else 3)
-    if data is None:
-        return {'age': None, 'step': None, 'since': None, 'start': None, 'end': None, 'charts': None, 'events': None}
-    return {'age': age, **data}
+    # Read the log even if the charts are cached, loading or unavailable.
+    now = time.time()
+    result = {'age': age, 'events': None, 'recording': True, 'charge_pending': False}
+    result.update(data or dict(step=None, since=None, start=None, end=None, charts=None))
+    try:
+        result['events'] = monitor.events(int(now) - RANGES[name], now)
+    except FileNotFoundError:
+        result['recording'] = False
+    except OSError as error:
+        print('Reading the event log failed:', error, flush=True)
+    for event in result['events'] or []:
+        if event['type'] == 'ONBATT' and database.add_charge(event):
+            result['charge_pending'] = True
+    return result
 
 
 monitor, database = Monitor(), Database()
