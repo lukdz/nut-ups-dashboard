@@ -1,4 +1,6 @@
-# <img src="docs/logo.svg" width="510" alt="nut-ups-dashboard">
+<h1 align="center">
+  <img src="docs/logo.svg" width="510" alt="nut-ups-dashboard">
+</h1>
 
 [nut-ups-dashboard](https://github.com/lukdz/nut-ups-dashboard) is a small
 self-hosted web page, written in [Python](https://www.python.org/) and plain
